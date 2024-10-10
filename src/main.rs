@@ -101,7 +101,15 @@ fn execute_machine(
         return Err(ExecOpError::BadCyclesPerStep(cycles_per_step));
     }
     while !machine.stopped() {
-        machine.execute_cycles(cycles_per_step);
+        let cycles_to_exec = if let Some(cycles) = cmd_args.cycles {
+            std::cmp::min(
+                u64::try_from(cycles as u128 - machine.cycle_no).unwrap(),
+                cycles_per_step,
+            )
+        } else {
+            cycles_per_step
+        };
+        machine.execute_cycles(cycles_to_exec);
         println!("Cycles: {}", machine.cycle_no);
     }
     Ok(())

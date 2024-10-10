@@ -1,7 +1,11 @@
 use clap::{Parser, Subcommand};
 use clap_num::maybe_hex;
+use gatesim::*;
+use min_infmachine::*;
 
+use std::fs;
 use std::path::PathBuf;
+use std::str::FromStr;
 
 #[derive(Parser, Debug)]
 #[clap(author, version, about, long_about = None)]
@@ -50,6 +54,39 @@ enum MemoryOpError {
     BadRange(u64, u64),
 }
 
-fn main() {
+fn main() -> Result<(), Box<dyn std::error::Error>> {
     let cmd_args = CommandArgs::parse();
+    let circuit = {
+        let circuit_str = fs::read_to_string(cmd_args.circuit)?;
+        Circuit::<usize>::from_str(&circuit_str)?
+    };
+    let mut machine = MinInfMachine::new(circuit)?;
+    if let Some(memory_path) = cmd_args.memory {
+        // put memory to machine
+        let mem = fs::read(memory_path)?;
+        let mem_start = cmd_args.memory_start.unwrap_or_default() >> 2;
+        let mem = mem
+            .chunks(4)
+            .map(|x| {
+                let v = [x[0], x[1], x[2], x[3]];
+                u32::from_le_bytes(v)
+            })
+            .collect::<Vec<u32>>();
+        machine.write_memory(
+            vec![
+                u32::try_from(mem_start & 0xffffffff).unwrap(),
+                u32::try_from(mem_start >> 32).unwrap(),
+            ],
+            &mem,
+        );
+    }
+    // execute
+    while !machine.stopped() {
+        let cycles_per_step = cmd_args.cycles_per_step.unwrap_or(1000);
+        machine.execute_cycles(cycles_per_step);
+        println!("Cycles: {}", machine.cycle_no);
+    }
+    // write memory
+    if let Some(memory_dump_path) = cmd_args.memory_dump {}
+    Ok(())
 }

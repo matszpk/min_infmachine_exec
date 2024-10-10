@@ -1,4 +1,4 @@
-use clap::{Parser, Subcommand};
+use clap::Parser;
 use clap_num::maybe_hex;
 use gatesim::*;
 use min_infmachine::*;
@@ -48,23 +48,24 @@ enum MemoryOpError {
     IOError(#[from] std::io::Error),
     #[error("Bad alignment: {0}")]
     BadAlignment(u64),
-    #[error("Out of memory size: {0}")]
-    OutOfMemorySize(u64),
     #[error("Bad range: {0}..{1}")]
     BadRange(u64, u64),
+    #[error("No end of memory")]
+    NoEnd,
 }
 
-fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let cmd_args = CommandArgs::parse();
-    let circuit = {
-        let circuit_str = fs::read_to_string(cmd_args.circuit)?;
-        Circuit::<usize>::from_str(&circuit_str)?
-    };
-    let mut machine = MinInfMachine::new(circuit)?;
-    if let Some(memory_path) = cmd_args.memory {
+fn load_memory(
+    machine: &mut MinInfMachine<usize>,
+    cmd_args: &CommandArgs,
+) -> Result<(), MemoryOpError> {
+    if let Some(memory_path) = &cmd_args.memory {
         // put memory to machine
         let mem = fs::read(memory_path)?;
-        let mem_start = cmd_args.memory_start.unwrap_or_default() >> 2;
+        let mem_start_bytes = cmd_args.memory_start.unwrap_or_default();
+        let mem_start = (mem_start_bytes as u128) << 3;
+        if (mem_start & 31) != 0 {
+            return Err(MemoryOpError::BadAlignment(mem_start_bytes));
+        }
         let mem = mem
             .chunks(4)
             .map(|x| {
@@ -75,18 +76,91 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         machine.write_memory(
             vec![
                 u32::try_from(mem_start & 0xffffffff).unwrap(),
-                u32::try_from(mem_start >> 32).unwrap(),
+                u32::try_from((mem_start >> 32) & 0xffffffff).unwrap(),
+                u32::try_from((mem_start >> 64) & 0xffffffff).unwrap(),
             ],
             &mem,
         );
     }
+    Ok(())
+}
+
+#[derive(thiserror::Error, Debug)]
+enum ExecOpError {
+    #[error("Bad Cycles per step: {0}")]
+    BadCyclesPerStep(u64),
+}
+
+fn execute_machine(
+    machine: &mut MinInfMachine<usize>,
+    cmd_args: &CommandArgs,
+) -> Result<(), ExecOpError> {
     // execute
+    let cycles_per_step = cmd_args.cycles_per_step.unwrap_or(1000);
+    if cycles_per_step == 0 {
+        return Err(ExecOpError::BadCyclesPerStep(cycles_per_step));
+    }
     while !machine.stopped() {
-        let cycles_per_step = cmd_args.cycles_per_step.unwrap_or(1000);
         machine.execute_cycles(cycles_per_step);
         println!("Cycles: {}", machine.cycle_no);
     }
-    // write memory
-    if let Some(memory_dump_path) = cmd_args.memory_dump {}
+    Ok(())
+}
+
+fn save_memory(
+    machine: &mut MinInfMachine<usize>,
+    cmd_args: &CommandArgs,
+) -> Result<(), MemoryOpError> {
+    if let Some(memory_path) = &cmd_args.memory_dump {
+        // put memory to machine
+        let mem_start_bytes = cmd_args.memory_dump_start.unwrap_or_default();
+        let mem_end_bytes = if let Some(dump_end) = cmd_args.memory_dump_end {
+            dump_end
+        } else {
+            return Err(MemoryOpError::NoEnd);
+        };
+        if mem_start_bytes > mem_end_bytes {
+            return Err(MemoryOpError::BadRange(mem_start_bytes, mem_end_bytes));
+        }
+        let mem_start = (mem_start_bytes as u128) << 3;
+        let mem_end = (mem_end_bytes as u128) << 3;
+        if (mem_start & 31) != 0 {
+            return Err(MemoryOpError::BadAlignment(mem_start_bytes));
+        }
+        if (mem_end & 31) != 0 {
+            return Err(MemoryOpError::BadAlignment(mem_end_bytes));
+        }
+        let mut mem = machine.read_memory(
+            vec![
+                u32::try_from(mem_start & 0xffffffff).unwrap(),
+                u32::try_from((mem_start >> 32) & 0xffffffff).unwrap(),
+                u32::try_from((mem_start >> 64) & 0xffffffff).unwrap(),
+            ],
+            vec![
+                u32::try_from(mem_end & 0xffffffff).unwrap(),
+                u32::try_from((mem_end >> 32) & 0xffffffff).unwrap(),
+                u32::try_from((mem_end >> 64) & 0xffffffff).unwrap(),
+            ],
+        );
+        let mem = mem
+            .drain(..)
+            .map(|x| x.to_le_bytes())
+            .flatten()
+            .collect::<Vec<_>>();
+        fs::write(memory_path, mem)?;
+    }
+    Ok(())
+}
+
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let cmd_args = CommandArgs::parse();
+    let circuit = {
+        let circuit_str = fs::read_to_string(cmd_args.circuit.clone())?;
+        Circuit::<usize>::from_str(&circuit_str)?
+    };
+    let mut machine = MinInfMachine::new(circuit)?;
+    load_memory(&mut machine, &cmd_args)?;
+    execute_machine(&mut machine, &cmd_args)?;
+    save_memory(&mut machine, &cmd_args)?;
     Ok(())
 }

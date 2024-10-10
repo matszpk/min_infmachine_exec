@@ -112,6 +112,7 @@ fn execute_machine(
         machine.execute_cycles(cycles_to_exec);
         println!("Cycles: {}", machine.cycle_no);
     }
+    println!("Stopped. Cycles: {}", machine.cycle_no);
     Ok(())
 }
 

@@ -11,11 +11,17 @@ use std::str::FromStr;
 #[clap(author, version, about, long_about = None)]
 #[clap(propagate_version = true)]
 struct CommandArgs {
-    #[clap(long_help = "Circuit file.")]
-    circuit: PathBuf,
-    #[clap(long_help = "Memory file. Raw memory file to load to machine memory.")]
+    #[clap(short = 'M', long, long_help = "Machine file.")]
+    machine: Option<PathBuf>,
+    #[clap(short = 'C', long, long_help = "Circuit file.")]
+    circuit: Option<PathBuf>,
+    #[clap(
+        short = 'm',
+        long,
+        long_help = "Memory file. Raw memory file to load to machine memory."
+    )]
     memory: Option<PathBuf>,
-    #[clap(value_parser=maybe_hex::<u64>, long_help =
+    #[clap(short = 'u', long, value_parser=maybe_hex::<u64>, long_help =
     r##"Memory start address to load memory. If not specified then choose address 0.
 Addres must be aligned to 4-byte word."##)]
     memory_start: Option<u64>,
@@ -166,11 +172,16 @@ fn save_memory(
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let cmd_args = CommandArgs::parse();
-    let circuit = {
-        let circuit_str = fs::read_to_string(cmd_args.circuit.clone())?;
-        Circuit::<usize>::from_str(&circuit_str)?
+    let mut machine = if let Some(ref circuit_path) = cmd_args.circuit {
+        let circuit_str = fs::read_to_string(circuit_path)?;
+        let circuit = Circuit::<usize>::from_str(&circuit_str)?;
+        MinInfMachine::new(circuit)?
+    } else if let Some(ref machine_path) = cmd_args.machine {
+        let machine_str = fs::read_to_string(machine_path)?;
+        MinInfMachine::from_toml(&machine_str)?
+    } else {
+        panic!("Not supplied circuit or machine");
     };
-    let mut machine = MinInfMachine::new(circuit)?;
     load_memory(&mut machine, &cmd_args)?;
     execute_machine(&mut machine, &cmd_args)?;
     save_memory(&mut machine, &cmd_args)?;

@@ -23,8 +23,14 @@ struct CommandArgs {
     memory: Option<PathBuf>,
     #[clap(short = 'u', long, value_parser=maybe_hex::<u64>, long_help =
     r##"Memory start address to load memory. If not specified then choose address 0.
-Addres must be aligned to 4-byte word."##)]
+Address must be aligned to 4-byte word."##)]
     memory_start: Option<u64>,
+    #[clap(
+        short = 't',
+        long,
+        long_help = "Temp buffer file. Raw memory file to load to machine temp buffer."
+    )]
+    temp_buffer: Option<PathBuf>,
     #[arg(
         short = 'c',
         long,
@@ -40,11 +46,17 @@ If not specified then execute all cycles to stop machine."##
         long_help = "Memory dump file. Store final memory after execution."
     )]
     memory_dump: Option<PathBuf>,
+    #[arg(
+        short = 'p',
+        long,
+        long_help = "Temp buffer dump file. Store final temp buffer after execution."
+    )]
+    temp_buffer_dump: Option<PathBuf>,
     #[arg(short = 'r', long, value_parser=maybe_hex::<u64>, long_help = r##"Memory dump start to store. If not specified then choose address 0.
-Addres must be aligned to 4-byte word."##)]
+Address must be aligned to 4-byte word."##)]
     memory_dump_start: Option<u64>,
     #[arg(short = 's', value_parser=maybe_hex::<u64>, long, long_help = r##"Memory dump end to store. If not specified then choose end of memory.
-Addres must be aligned to 4-byte word."##)]
+Address must be aligned to 4-byte word."##)]
     memory_dump_end: Option<u64>,
 }
 
@@ -87,6 +99,24 @@ fn load_memory(
             ],
             &mem,
         );
+    }
+    Ok(())
+}
+
+fn load_temp_buffer(
+    machine: &mut MinInfMachine<usize>,
+    cmd_args: &CommandArgs,
+) -> Result<(), MemoryOpError> {
+    if let Some(temp_buffer_path) = &cmd_args.temp_buffer {
+        // put memory to machine
+        let mem = fs::read(temp_buffer_path)?;
+        machine.temp_buffer = mem
+            .chunks(4)
+            .map(|x| {
+                let v = [x[0], x[1], x[2], x[3]];
+                u32::from_le_bytes(v)
+            })
+            .collect::<Vec<u32>>();
     }
     Ok(())
 }
@@ -170,6 +200,24 @@ fn save_memory(
     Ok(())
 }
 
+fn save_temp_buffer(
+    machine: &mut MinInfMachine<usize>,
+    cmd_args: &CommandArgs,
+) -> Result<(), MemoryOpError> {
+    if let Some(temp_buffer_path) = &cmd_args.temp_buffer_dump {
+        // put memory to machine
+        let mem = machine
+            .temp_buffer
+            .iter()
+            .copied()
+            .map(|x| x.to_le_bytes())
+            .flatten()
+            .collect::<Vec<_>>();
+        fs::write(temp_buffer_path, &mem)?;
+    }
+    Ok(())
+}
+
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let cmd_args = CommandArgs::parse();
     let mut machine = if let Some(ref circuit_path) = cmd_args.circuit {
@@ -183,7 +231,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         panic!("Not supplied circuit or machine");
     };
     load_memory(&mut machine, &cmd_args)?;
+    load_temp_buffer(&mut machine, &cmd_args)?;
     execute_machine(&mut machine, &cmd_args)?;
     save_memory(&mut machine, &cmd_args)?;
+    save_temp_buffer(&mut machine, &cmd_args)?;
     Ok(())
 }

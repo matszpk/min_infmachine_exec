@@ -4,6 +4,8 @@ use gatesim::*;
 use min_infmachine::*;
 
 use std::fs;
+use std::io;
+use std::io::Write;
 use std::path::PathBuf;
 use std::str::FromStr;
 use std::time::SystemTime;
@@ -132,6 +134,8 @@ enum MemoryOpError {
     BadRange(u64, u64),
     #[error("No end of memory")]
     NoEnd,
+    #[error("Out of memory size {0}")]
+    OutOfMemorySize(u64),
 }
 
 fn load_memory_int(
@@ -337,6 +341,138 @@ fn save_temp_buffer(
     }
     Ok(())
 }
+
+// other commands
+
+fn aligned_memory_size(memory_size: u64) -> u64 {
+    if (memory_size & 3) != 0 {
+        memory_size + 4 - (memory_size & 3)
+    } else {
+        memory_size
+    }
+}
+
+fn cfmtlen(fmt: PrintMemFormat) -> u32 {
+    match fmt.num_format {
+        PrintMemNumFormat::Binary => fmt.num_len << 3,
+        PrintMemNumFormat::Octal => ((fmt.num_len << 3) + 2) / 3,
+        PrintMemNumFormat::Decimal => match fmt.num_len {
+            1 => 3,
+            2 => 5,
+            3 => 8,
+            4 => 10,
+            5 => 13,
+            6 => 15,
+            7 => 17,
+            8 => 20,
+            _ => {
+                panic!("Unsupported!");
+            }
+        },
+        PrintMemNumFormat::Hex => ((fmt.num_len << 3) + 3) >> 2,
+    }
+}
+
+fn print_memory_int(
+    mut f: impl FnMut(u64, u64) -> Vec<u8>,
+    memory_size: u64,
+    mut out: impl Write,
+    fmt: PrintMemFormat,
+    out_width: usize,
+    start: u64,
+    end: Option<u64>,
+) -> Result<(), MemoryOpError> {
+    let memory_size = aligned_memory_size(memory_size);
+    let end = if let Some(end) = end {
+        end
+    } else {
+        memory_size
+    };
+    if (start & 3) != 0 {
+        return Err(MemoryOpError::BadAlignment(start));
+    }
+    if (end & 3) != 0 {
+        return Err(MemoryOpError::BadAlignment(end));
+    }
+    if start > end {
+        return Err(MemoryOpError::BadRange(start, end));
+    }
+    if start > memory_size {
+        return Err(MemoryOpError::OutOfMemorySize(start));
+    }
+    if end > memory_size {
+        return Err(MemoryOpError::OutOfMemorySize(end));
+    }
+    let cell_len = (fmt.num_len + fmt.skip_len) as u64;
+    let mut pos = start;
+    let cfmtlen = cfmtlen(fmt) as usize;
+    let cells_per_line = ((out_width - 12) / (cfmtlen + 1)) as u64;
+    let (cells_per_line, min_cells_per_line) = if (cell_len & 3) == 1 || (cell_len & 3) == 3 {
+        (cells_per_line & !3, 4)
+    } else if (cell_len & 3) == 2 {
+        (cells_per_line & !1, 2)
+    } else {
+        (cells_per_line, 1)
+    }; // alignment
+    let cells_per_line = std::cmp::max(cells_per_line, min_cells_per_line);
+    const PRINT_MEM_BUFFER_SIZE: u64 = 64 * 1024;
+    let buffer_lines = {
+        let mut buffer_lines = PRINT_MEM_BUFFER_SIZE / (cell_len * cells_per_line);
+        while ((buffer_lines * cell_len * cells_per_line) & 3) != 0 {
+            assert_ne!(buffer_lines, 0);
+            buffer_lines -= 1;
+        }
+        buffer_lines
+    };
+    let buffer_size = buffer_lines * cell_len * cells_per_line;
+    while pos < end {
+        use std::fmt::Write;
+        let next_pos = std::cmp::min(end, pos.checked_add(buffer_size).unwrap());
+        let chunk = f(pos, next_pos);
+        let mut line_pos = pos;
+        while line_pos < next_pos {
+            // print line
+            let mut line = String::new();
+            let mut col_pos = line_pos;
+            let end_line_pos = std::cmp::min(
+                next_pos,
+                line_pos.checked_add(cells_per_line * cell_len).unwrap(),
+            );
+            write!(&mut line, "{:010x} ", line_pos).unwrap();
+            while col_pos < end_line_pos {
+                let mut cell = 0u64;
+                // fetch cell
+                let chunk_start = usize::try_from(col_pos - pos).unwrap();
+                for k in 0..fmt.num_len as usize {
+                    if col_pos + u64::try_from(k).unwrap() < end {
+                        cell |= u64::from(chunk[chunk_start + k]) << (k << 3);
+                    }
+                }
+                match fmt.num_format {
+                    PrintMemNumFormat::Binary => {
+                        write!(line, " {1:00$b}", cfmtlen, cell).unwrap();
+                    }
+                    PrintMemNumFormat::Octal => {
+                        write!(line, " {1:00$o}", cfmtlen, cell).unwrap();
+                    }
+                    PrintMemNumFormat::Decimal => {
+                        write!(line, " {1:00$}", cfmtlen, cell).unwrap();
+                    }
+                    PrintMemNumFormat::Hex => {
+                        write!(line, " {1:00$x}", cfmtlen, cell).unwrap();
+                    }
+                }
+                col_pos += cell_len;
+            }
+            writeln!(out, "{}", line).unwrap();
+            line_pos += cell_len * cells_per_line;
+        }
+        pos = next_pos;
+    }
+    Ok(())
+}
+
+// Iteractive debugger.
 
 #[derive(thiserror::Error, Debug)]
 enum DebugOpError {
@@ -567,10 +703,102 @@ fn machine_debug_process_command(
         DebugCommands::ExecCycle => {
             execute_machine_int(machine, Some(1), Some(debug_setup.cycles_per_step))?;
         }
-        DebugCommands::PrintMemory(args) => {}
-        DebugCommands::PrintMemAddress(args) => {}
-        DebugCommands::PrintTempBuffer(args) => {}
-        DebugCommands::PrintState(args) => {}
+        DebugCommands::PrintMemory(args) => {
+            let memory_size = u64::MAX;
+            print_memory_int(
+                |s, e| {
+                    let s = s << 3;
+                    let e = e << 3;
+                    machine
+                        .read_memory(
+                            vec![
+                                u32::try_from(s & 0xffffffff).unwrap(),
+                                u32::try_from(s >> 32).unwrap(),
+                            ],
+                            vec![
+                                u32::try_from(e & 0xffffffff).unwrap(),
+                                u32::try_from(e >> 32).unwrap(),
+                            ],
+                        )
+                        .into_iter()
+                        .map(|x| x.to_le_bytes())
+                        .flatten()
+                        .collect::<Vec<_>>()
+                },
+                memory_size,
+                io::stdout(),
+                args.format.unwrap_or_default(),
+                debug_setup.output_width,
+                args.start.unwrap_or_default(),
+                args.end,
+            )?;
+        }
+        DebugCommands::PrintMemAddress(args) => {
+            println!("MemAddressPos: {:016x}", machine.mem_address_pos);
+            let memory_size = u64::MAX;
+            print_memory_int(
+                |s, e| {
+                    let s = usize::try_from(s >> 2).unwrap();
+                    let e = usize::try_from(e << 2).unwrap();
+                    machine.mem_address[s..e]
+                        .into_iter()
+                        .map(|x| x.to_le_bytes())
+                        .flatten()
+                        .collect::<Vec<_>>()
+                },
+                memory_size,
+                io::stdout(),
+                args.format.unwrap_or_default(),
+                debug_setup.output_width,
+                args.start.unwrap_or_default(),
+                args.end,
+            )?;
+        }
+        DebugCommands::PrintTempBuffer(args) => {
+            println!("TempBufferPos: {:016x}", machine.temp_buffer_pos);
+            let memory_size = u64::MAX;
+            print_memory_int(
+                |s, e| {
+                    let s = usize::try_from(s >> 2).unwrap();
+                    let e = usize::try_from(e << 2).unwrap();
+                    machine.temp_buffer[s..e]
+                        .into_iter()
+                        .map(|x| x.to_le_bytes())
+                        .flatten()
+                        .collect::<Vec<_>>()
+                },
+                memory_size,
+                io::stdout(),
+                args.format.unwrap_or_default(),
+                debug_setup.output_width,
+                args.start.unwrap_or_default(),
+                args.end,
+            )?;
+        }
+        DebugCommands::PrintState(args) => {
+            let state = machine.state();
+            let state_dwords = state
+                .chunks(32)
+                .map(|v| (0..32).fold(0, |a, b| a | (u32::from(v[b]) << b)));
+            let memory_size = u64::MAX;
+            print_memory_int(
+                |s, e| {
+                    let s = usize::try_from(s >> 2).unwrap();
+                    let e = usize::try_from(e << 2).unwrap();
+                    machine.temp_buffer[s..e]
+                        .into_iter()
+                        .map(|x| x.to_le_bytes())
+                        .flatten()
+                        .collect::<Vec<_>>()
+                },
+                memory_size,
+                io::stdout(),
+                args.format.unwrap_or_default(),
+                debug_setup.output_width,
+                0,
+                Some(u64::try_from(state_dwords.len()).unwrap() << 2),
+            )?;
+        }
         DebugCommands::CyclesPerStep(args) => {
             println!("Old cycles per step: {}", debug_setup.cycles_per_step);
             if args.cycles_per_step >= 1 {

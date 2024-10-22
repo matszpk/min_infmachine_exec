@@ -6,6 +6,7 @@ use min_infmachine::*;
 use std::fs;
 use std::path::PathBuf;
 use std::str::FromStr;
+use std::time::SystemTime;
 
 #[derive(Parser, Debug)]
 #[clap(author, version, about, long_about = None)]
@@ -137,7 +138,7 @@ fn load_memory_int(
     machine: &mut MinInfMachine<usize>,
     memory_path: &PathBuf,
     memory_start: Option<u64>,
-) -> Result<(), MemoryOpError> {
+) -> Result<u64, MemoryOpError> {
     // put memory to machine
     let mem = fs::read(memory_path)?;
     let mem_start_bytes = memory_start.unwrap_or_default();
@@ -160,7 +161,7 @@ fn load_memory_int(
         ],
         &mem,
     );
-    Ok(())
+    Ok(u64::try_from(mem.len()).unwrap() << 2)
 }
 
 fn load_memory(
@@ -168,7 +169,8 @@ fn load_memory(
     cmd_args: &CommandArgs,
 ) -> Result<(), MemoryOpError> {
     if let Some(memory_path) = &cmd_args.memory {
-        load_memory_int(machine, memory_path, cmd_args.memory_start)?;
+        let end = load_memory_int(machine, memory_path, cmd_args.memory_start)?;
+        println!("Loaded memory end: {}", end);
     }
     Ok(())
 }
@@ -176,7 +178,7 @@ fn load_memory(
 fn load_temp_buffer_int(
     machine: &mut MinInfMachine<usize>,
     temp_buffer_path: &PathBuf,
-) -> Result<(), MemoryOpError> {
+) -> Result<u64, MemoryOpError> {
     // put memory to machine
     let mem = fs::read(temp_buffer_path)?;
     machine.temp_buffer = mem
@@ -186,7 +188,7 @@ fn load_temp_buffer_int(
             u32::from_le_bytes(v)
         })
         .collect::<Vec<u32>>();
-    Ok(())
+    Ok(u64::try_from(machine.temp_buffer.len()).unwrap() << 2)
 }
 
 fn load_temp_buffer(
@@ -194,7 +196,8 @@ fn load_temp_buffer(
     cmd_args: &CommandArgs,
 ) -> Result<(), MemoryOpError> {
     if let Some(temp_buffer_path) = &cmd_args.temp_buffer {
-        load_temp_buffer_int(machine, temp_buffer_path)?;
+        let end = load_temp_buffer_int(machine, temp_buffer_path)?;
+        println!("Loaded temp buffer end: {}", end);
     }
     Ok(())
 }
@@ -207,17 +210,19 @@ enum ExecOpError {
 
 const DEFAULT_CYCLES_PER_STEP: u64 = 1000;
 
-fn execute_machine(
+fn execute_machine_int(
     machine: &mut MinInfMachine<usize>,
-    cmd_args: &CommandArgs,
+    cycles: Option<u64>,
+    cycles_per_step: Option<u64>,
 ) -> Result<(), ExecOpError> {
     // execute
-    let cycles_per_step = cmd_args.cycles_per_step.unwrap_or(DEFAULT_CYCLES_PER_STEP);
+    let cycles_per_step = cycles_per_step.unwrap_or(DEFAULT_CYCLES_PER_STEP);
     if cycles_per_step == 0 {
         return Err(ExecOpError::BadCyclesPerStep(cycles_per_step));
     }
     while !machine.stopped() {
-        let cycles_to_exec = if let Some(cycles) = cmd_args.cycles {
+        let start_time = SystemTime::now();
+        let cycles_to_exec = if let Some(cycles) = cycles {
             std::cmp::min(
                 u64::try_from(cycles as u128 - machine.cycle_no).unwrap(),
                 cycles_per_step,
@@ -229,10 +234,22 @@ fn execute_machine(
             break;
         }
         machine.execute_cycles(cycles_to_exec);
-        println!("Cycles: {}", machine.cycle_no);
+        let time = start_time.elapsed().unwrap();
+        println!(
+            "Cycles: {}, Time: {} s.",
+            machine.cycle_no,
+            time.as_secs_f64()
+        );
     }
     println!("End. Cycles: {}", machine.cycle_no);
     Ok(())
+}
+
+fn execute_machine(
+    machine: &mut MinInfMachine<usize>,
+    cmd_args: &CommandArgs,
+) -> Result<(), ExecOpError> {
+    execute_machine_int(machine, cmd_args.cycles, cmd_args.cycles_per_step)
 }
 
 fn save_memory_int(
@@ -285,8 +302,12 @@ fn save_memory(
     cmd_args: &CommandArgs,
 ) -> Result<(), MemoryOpError> {
     if let Some(memory_path) = &cmd_args.memory_dump {
-        save_memory_int(machine, memory_path, cmd_args.memory_dump_start,
-                        cmd_args.memory_dump_end)?;
+        save_memory_int(
+            machine,
+            memory_path,
+            cmd_args.memory_dump_start,
+            cmd_args.memory_dump_end,
+        )?;
     }
     Ok(())
 }
@@ -400,9 +421,6 @@ Address must be aligned to 4-byte word."##)]
 struct LoadTempBufferCmd {
     #[clap(long_help = "Temp buffer file to load.")]
     path: PathBuf,
-    #[clap(value_parser=maybe_hex::<u64>, long_help = r##"Temp buffer start address. If not specified then choose 0.
-Address must be aligned to 4-byte word."##)]
-    start: Option<u64>,
 }
 
 #[derive(Parser)]
@@ -421,12 +439,6 @@ Address must be aligned to 4-byte word."##)]
 struct SaveTempBufferCmd {
     #[clap(help = "Temp buffer file to store.")]
     path: PathBuf,
-    #[clap(value_parser=maybe_hex::<u64>, long_help = r##"Temp buffer start address. If not specified then choose 0.
-Address must be aligned to 4-byte word."##)]
-    start: Option<u64>,
-    #[clap(value_parser=maybe_hex::<u64>, long_help = r##"Temp buffer end address. If not specified then choose end of memory.
-Address must be aligned to 4-byte word."##)]
-    end: Option<u64>,
 }
 
 #[derive(Parser)]
@@ -535,12 +547,26 @@ fn machine_debug_process_command(
             println!("Initialize states of machine...");
             machine.init_state();
         }
-        DebugCommands::LoadMemory(args) => {}
-        DebugCommands::SaveMemory(args) => {}
-        DebugCommands::LoadTempBuffer(args) => {}
-        DebugCommands::SaveTempBuffer(args) => {}
-        DebugCommands::Execute(args) => {}
-        DebugCommands::ExecCycle => {}
+        DebugCommands::LoadMemory(args) => {
+            let end = load_memory_int(machine, &args.path, args.start)?;
+            println!("Loaded memory end: {}", end);
+        }
+        DebugCommands::SaveMemory(args) => {
+            save_memory_int(machine, &args.path, args.start, args.end)?;
+        }
+        DebugCommands::LoadTempBuffer(args) => {
+            let end = load_temp_buffer_int(machine, &args.path)?;
+            println!("Loaded temp buffer end: {}", end);
+        }
+        DebugCommands::SaveTempBuffer(args) => {
+            save_temp_buffer_int(machine, &args.path)?;
+        }
+        DebugCommands::Execute(args) => {
+            execute_machine_int(machine, args.cycles, Some(debug_setup.cycles_per_step))?;
+        }
+        DebugCommands::ExecCycle => {
+            execute_machine_int(machine, Some(1), Some(debug_setup.cycles_per_step))?;
+        }
         DebugCommands::PrintMemory(args) => {}
         DebugCommands::PrintMemAddress(args) => {}
         DebugCommands::PrintTempBuffer(args) => {}

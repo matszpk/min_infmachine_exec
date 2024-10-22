@@ -133,34 +133,59 @@ enum MemoryOpError {
     NoEnd,
 }
 
+fn load_memory_int(
+    machine: &mut MinInfMachine<usize>,
+    memory_path: &PathBuf,
+    memory_start: Option<u64>,
+) -> Result<(), MemoryOpError> {
+    // put memory to machine
+    let mem = fs::read(memory_path)?;
+    let mem_start_bytes = memory_start.unwrap_or_default();
+    let mem_start = (mem_start_bytes as u128) << 3;
+    if (mem_start & 31) != 0 {
+        return Err(MemoryOpError::BadAlignment(mem_start_bytes));
+    }
+    let mem = mem
+        .chunks(4)
+        .map(|x| {
+            let v = [x[0], x[1], x[2], x[3]];
+            u32::from_le_bytes(v)
+        })
+        .collect::<Vec<u32>>();
+    machine.write_memory(
+        vec![
+            u32::try_from(mem_start & 0xffffffff).unwrap(),
+            u32::try_from((mem_start >> 32) & 0xffffffff).unwrap(),
+            u32::try_from((mem_start >> 64) & 0xffffffff).unwrap(),
+        ],
+        &mem,
+    );
+    Ok(())
+}
+
 fn load_memory(
     machine: &mut MinInfMachine<usize>,
     cmd_args: &CommandArgs,
 ) -> Result<(), MemoryOpError> {
     if let Some(memory_path) = &cmd_args.memory {
-        // put memory to machine
-        let mem = fs::read(memory_path)?;
-        let mem_start_bytes = cmd_args.memory_start.unwrap_or_default();
-        let mem_start = (mem_start_bytes as u128) << 3;
-        if (mem_start & 31) != 0 {
-            return Err(MemoryOpError::BadAlignment(mem_start_bytes));
-        }
-        let mem = mem
-            .chunks(4)
-            .map(|x| {
-                let v = [x[0], x[1], x[2], x[3]];
-                u32::from_le_bytes(v)
-            })
-            .collect::<Vec<u32>>();
-        machine.write_memory(
-            vec![
-                u32::try_from(mem_start & 0xffffffff).unwrap(),
-                u32::try_from((mem_start >> 32) & 0xffffffff).unwrap(),
-                u32::try_from((mem_start >> 64) & 0xffffffff).unwrap(),
-            ],
-            &mem,
-        );
+        load_memory_int(machine, memory_path, cmd_args.memory_start)?;
     }
+    Ok(())
+}
+
+fn load_temp_buffer_int(
+    machine: &mut MinInfMachine<usize>,
+    temp_buffer_path: &PathBuf,
+) -> Result<(), MemoryOpError> {
+    // put memory to machine
+    let mem = fs::read(temp_buffer_path)?;
+    machine.temp_buffer = mem
+        .chunks(4)
+        .map(|x| {
+            let v = [x[0], x[1], x[2], x[3]];
+            u32::from_le_bytes(v)
+        })
+        .collect::<Vec<u32>>();
     Ok(())
 }
 
@@ -169,15 +194,7 @@ fn load_temp_buffer(
     cmd_args: &CommandArgs,
 ) -> Result<(), MemoryOpError> {
     if let Some(temp_buffer_path) = &cmd_args.temp_buffer {
-        // put memory to machine
-        let mem = fs::read(temp_buffer_path)?;
-        machine.temp_buffer = mem
-            .chunks(4)
-            .map(|x| {
-                let v = [x[0], x[1], x[2], x[3]];
-                u32::from_le_bytes(v)
-            })
-            .collect::<Vec<u32>>();
+        load_temp_buffer_int(machine, temp_buffer_path)?;
     }
     Ok(())
 }
@@ -218,48 +235,75 @@ fn execute_machine(
     Ok(())
 }
 
+fn save_memory_int(
+    machine: &mut MinInfMachine<usize>,
+    memory_path: &PathBuf,
+    memory_dump_start: Option<u64>,
+    memory_dump_end: Option<u64>,
+) -> Result<(), MemoryOpError> {
+    // put memory to machine
+    let mem_start_bytes = memory_dump_start.unwrap_or_default();
+    let mem_end_bytes = if let Some(dump_end) = memory_dump_end {
+        dump_end
+    } else {
+        return Err(MemoryOpError::NoEnd);
+    };
+    if mem_start_bytes > mem_end_bytes {
+        return Err(MemoryOpError::BadRange(mem_start_bytes, mem_end_bytes));
+    }
+    let mem_start = (mem_start_bytes as u128) << 3;
+    let mem_end = (mem_end_bytes as u128) << 3;
+    if (mem_start & 31) != 0 {
+        return Err(MemoryOpError::BadAlignment(mem_start_bytes));
+    }
+    if (mem_end & 31) != 0 {
+        return Err(MemoryOpError::BadAlignment(mem_end_bytes));
+    }
+    let mut mem = machine.read_memory(
+        vec![
+            u32::try_from(mem_start & 0xffffffff).unwrap(),
+            u32::try_from((mem_start >> 32) & 0xffffffff).unwrap(),
+            u32::try_from((mem_start >> 64) & 0xffffffff).unwrap(),
+        ],
+        vec![
+            u32::try_from(mem_end & 0xffffffff).unwrap(),
+            u32::try_from((mem_end >> 32) & 0xffffffff).unwrap(),
+            u32::try_from((mem_end >> 64) & 0xffffffff).unwrap(),
+        ],
+    );
+    let mem = mem
+        .drain(..)
+        .map(|x| x.to_le_bytes())
+        .flatten()
+        .collect::<Vec<_>>();
+    fs::write(memory_path, mem)?;
+    Ok(())
+}
+
 fn save_memory(
     machine: &mut MinInfMachine<usize>,
     cmd_args: &CommandArgs,
 ) -> Result<(), MemoryOpError> {
     if let Some(memory_path) = &cmd_args.memory_dump {
-        // put memory to machine
-        let mem_start_bytes = cmd_args.memory_dump_start.unwrap_or_default();
-        let mem_end_bytes = if let Some(dump_end) = cmd_args.memory_dump_end {
-            dump_end
-        } else {
-            return Err(MemoryOpError::NoEnd);
-        };
-        if mem_start_bytes > mem_end_bytes {
-            return Err(MemoryOpError::BadRange(mem_start_bytes, mem_end_bytes));
-        }
-        let mem_start = (mem_start_bytes as u128) << 3;
-        let mem_end = (mem_end_bytes as u128) << 3;
-        if (mem_start & 31) != 0 {
-            return Err(MemoryOpError::BadAlignment(mem_start_bytes));
-        }
-        if (mem_end & 31) != 0 {
-            return Err(MemoryOpError::BadAlignment(mem_end_bytes));
-        }
-        let mut mem = machine.read_memory(
-            vec![
-                u32::try_from(mem_start & 0xffffffff).unwrap(),
-                u32::try_from((mem_start >> 32) & 0xffffffff).unwrap(),
-                u32::try_from((mem_start >> 64) & 0xffffffff).unwrap(),
-            ],
-            vec![
-                u32::try_from(mem_end & 0xffffffff).unwrap(),
-                u32::try_from((mem_end >> 32) & 0xffffffff).unwrap(),
-                u32::try_from((mem_end >> 64) & 0xffffffff).unwrap(),
-            ],
-        );
-        let mem = mem
-            .drain(..)
-            .map(|x| x.to_le_bytes())
-            .flatten()
-            .collect::<Vec<_>>();
-        fs::write(memory_path, mem)?;
+        save_memory_int(machine, memory_path, cmd_args.memory_dump_start,
+                        cmd_args.memory_dump_end)?;
     }
+    Ok(())
+}
+
+fn save_temp_buffer_int(
+    machine: &mut MinInfMachine<usize>,
+    temp_buffer_path: &PathBuf,
+) -> Result<(), MemoryOpError> {
+    // put memory to machine
+    let mem = machine
+        .temp_buffer
+        .iter()
+        .copied()
+        .map(|x| x.to_le_bytes())
+        .flatten()
+        .collect::<Vec<_>>();
+    fs::write(temp_buffer_path, &mem)?;
     Ok(())
 }
 
@@ -268,15 +312,7 @@ fn save_temp_buffer(
     cmd_args: &CommandArgs,
 ) -> Result<(), MemoryOpError> {
     if let Some(temp_buffer_path) = &cmd_args.temp_buffer_dump {
-        // put memory to machine
-        let mem = machine
-            .temp_buffer
-            .iter()
-            .copied()
-            .map(|x| x.to_le_bytes())
-            .flatten()
-            .collect::<Vec<_>>();
-        fs::write(temp_buffer_path, &mem)?;
+        save_temp_buffer_int(machine, temp_buffer_path)?;
     }
     Ok(())
 }

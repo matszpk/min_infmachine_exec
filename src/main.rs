@@ -224,11 +224,13 @@ fn execute_machine_int(
     if cycles_per_step == 0 {
         return Err(ExecOpError::BadCyclesPerStep(cycles_per_step));
     }
+    let mut cycle_no = 0;
     while !machine.stopped() {
         let start_time = SystemTime::now();
+        let old_mach_cycle_no = machine.cycle_no;
         let cycles_to_exec = if let Some(cycles) = cycles {
             std::cmp::min(
-                u64::try_from(cycles as u128 - machine.cycle_no).unwrap(),
+                u64::try_from(cycles as u128 - cycle_no).unwrap(),
                 cycles_per_step,
             )
         } else {
@@ -238,6 +240,7 @@ fn execute_machine_int(
             break;
         }
         machine.execute_cycles(cycles_to_exec);
+        cycle_no += machine.cycle_no - old_mach_cycle_no;
         let time = start_time.elapsed().unwrap();
         println!(
             "Cycles: {}, Time: {} s.",

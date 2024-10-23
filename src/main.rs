@@ -528,7 +528,7 @@ enum DebugCommands {
     ExecCycle,
     #[clap(name = "mem", about = "Print memory")]
     PrintMemory(PrintMemoryCmd),
-    #[clap(name = "states", about = "Print states")]
+    #[clap(name = "state", about = "Print state")]
     PrintState(PrintStateCmd),
     #[clap(name = "memaddr", about = "Print mem address.")]
     PrintMemAddress(PrintMemAddressCmd),
@@ -747,7 +747,7 @@ fn machine_debug_process_command(
             )?;
         }
         DebugCommands::PrintMemAddress(args) => {
-            println!("MemAddressPos: {:016x}", machine.mem_address_pos);
+            println!("MemAddressPos: {}", machine.mem_address_pos);
             let memory_size = u64::try_from(machine.mem_address.len() << 2).unwrap();
             print_memory_int(
                 |s, e| {
@@ -768,7 +768,7 @@ fn machine_debug_process_command(
             )?;
         }
         DebugCommands::PrintTempBuffer(args) => {
-            println!("TempBufferPos: {:016x}", machine.temp_buffer_pos);
+            println!("TempBufferPos: {}", machine.temp_buffer_pos);
             let memory_size = u64::try_from(machine.temp_buffer.len() << 2).unwrap();
             print_memory_int(
                 |s, e| {
@@ -792,13 +792,14 @@ fn machine_debug_process_command(
             let state = machine.state();
             let state_dwords = state
                 .chunks(32)
-                .map(|v| (0..32).fold(0, |a, b| a | (u32::from(v[b]) << b)));
-            let memory_size = u64::MAX;
+                .map(|v| (0..v.len()).fold(0, |a, b| a | (u32::from(v[b]) << b)))
+                .collect::<Vec<_>>();
+            let memory_size = u64::try_from(state_dwords.len() << 2).unwrap();
             print_memory_int(
                 |s, e| {
                     let s = usize::try_from(s >> 2).unwrap();
-                    let e = usize::try_from(e << 2).unwrap();
-                    machine.temp_buffer[s..e]
+                    let e = usize::try_from(e >> 2).unwrap();
+                    state_dwords[s..e]
                         .into_iter()
                         .map(|x| x.to_le_bytes())
                         .flatten()

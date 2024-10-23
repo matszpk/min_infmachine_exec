@@ -153,7 +153,12 @@ fn load_memory_int(
     let mem = mem
         .chunks(4)
         .map(|x| {
-            let v = [x[0], x[1], x[2], x[3]];
+            let v = [
+                x[0],
+                x.get(1).copied().unwrap_or_default(),
+                x.get(2).copied().unwrap_or_default(),
+                x.get(3).copied().unwrap_or_default(),
+            ];
             u32::from_le_bytes(v)
         })
         .collect::<Vec<u32>>();
@@ -188,7 +193,12 @@ fn load_temp_buffer_int(
     machine.temp_buffer = mem
         .chunks(4)
         .map(|x| {
-            let v = [x[0], x[1], x[2], x[3]];
+            let v = [
+                x[0],
+                x.get(1).copied().unwrap_or_default(),
+                x.get(2).copied().unwrap_or_default(),
+                x.get(3).copied().unwrap_or_default(),
+            ];
             u32::from_le_bytes(v)
         })
         .collect::<Vec<u32>>();

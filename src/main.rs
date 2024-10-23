@@ -743,7 +743,7 @@ fn machine_debug_process_command(
                 args.format.unwrap_or_default(),
                 debug_setup.output_width,
                 args.start.unwrap_or_default(),
-                args.end,
+                Some(args.end.unwrap_or(args.start.unwrap_or_default() + 0x10000)),
             )?;
         }
         DebugCommands::PrintMemAddress(args) => {

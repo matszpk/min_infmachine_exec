@@ -178,8 +178,8 @@ fn load_memory(
     cmd_args: &CommandArgs,
 ) -> Result<(), MemoryOpError> {
     if let Some(memory_path) = &cmd_args.memory {
-        let end = load_memory_int(machine, memory_path, cmd_args.memory_start)?;
-        println!("Loaded memory end: {}", end);
+        let length = load_memory_int(machine, memory_path, cmd_args.memory_start)?;
+        println!("Loaded memory length: {}", length);
     }
     Ok(())
 }
@@ -697,8 +697,8 @@ fn machine_debug_process_command(
             machine.init_state();
         }
         DebugCommands::LoadMemory(args) => {
-            let end = load_memory_int(machine, &args.path, args.start)?;
-            println!("Loaded memory end: {}", end);
+            let length = load_memory_int(machine, &args.path, args.start)?;
+            println!("Loaded memory length: {}", length);
         }
         DebugCommands::SaveMemory(args) => {
             save_memory_int(machine, &args.path, args.start, args.end)?;

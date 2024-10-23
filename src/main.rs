@@ -526,6 +526,8 @@ enum DebugCommands {
     Execute(ExecuteCmd),
     #[clap(name = "cycle", about = "Execute single cycle.")]
     ExecCycle,
+    #[clap(name = "exec_until", about = "Execute machine until.")]
+    ExecuteUntil(ExecuteUntilCmd),
     #[clap(name = "mem", about = "Print memory")]
     PrintMemory(PrintMemoryCmd),
     #[clap(name = "state", about = "Print state")]
@@ -594,6 +596,21 @@ struct SaveTempBufferCmd {
 struct ExecuteCmd {
     #[clap(
         long_help = "Maximal number of cycles to execute. If not specified then run until stop."
+    )]
+    cycles: Option<u64>,
+}
+
+#[derive(Parser)]
+struct ExecuteUntilCmd {
+    #[clap(
+        long_help = r##"Expression that returns non-zero value if execution should be stopped.
+Special variables:
+* ma_pos - mem_address position
+* tb_pos - temp buffer position
+* ma0,ma1,... - mem_address 32-bit words
+* tb0,tb1,... - temp buffer 32-bit words
+* state0,state1,... - state 32-bit words
+"##
     )]
     cycles: Option<u64>,
 }
@@ -682,6 +699,75 @@ impl DebugSetup {
     }
 }
 
+fn exec_until_create_context(machine: &MinInfMachine<usize>) -> expression_engine::Context {
+    use expression_engine::{create_context, Value};
+    let state = machine.state();
+    let state_dwords = state
+        .chunks(32)
+        .map(|v| (0..v.len()).fold(0, |a, b| a | (u32::from(v[b]) << b)))
+        .collect::<Vec<_>>();
+    create_context!(
+        "ma_pos" => machine.mem_address_pos,
+        "ma0" => machine.mem_address.get(0).copied().unwrap_or_default(),
+        "ma1" => machine.mem_address.get(1).copied().unwrap_or_default(),
+        "ma2" => machine.mem_address.get(2).copied().unwrap_or_default(),
+        "ma3" => machine.mem_address.get(3).copied().unwrap_or_default(),
+        "ma4" => machine.mem_address.get(4).copied().unwrap_or_default(),
+        "ma5" => machine.mem_address.get(5).copied().unwrap_or_default(),
+        "ma6" => machine.mem_address.get(6).copied().unwrap_or_default(),
+        "ma7" => machine.mem_address.get(7).copied().unwrap_or_default(),
+        "ma8" => machine.mem_address.get(8).copied().unwrap_or_default(),
+        "ma9" => machine.mem_address.get(9).copied().unwrap_or_default(),
+        "tb_pos" => machine.temp_buffer_pos,
+        "tb0" => machine.temp_buffer.get(0).copied().unwrap_or_default(),
+        "tb1" => machine.temp_buffer.get(1).copied().unwrap_or_default(),
+        "tb2" => machine.temp_buffer.get(2).copied().unwrap_or_default(),
+        "tb3" => machine.temp_buffer.get(3).copied().unwrap_or_default(),
+        "tb4" => machine.temp_buffer.get(4).copied().unwrap_or_default(),
+        "tb5" => machine.temp_buffer.get(5).copied().unwrap_or_default(),
+        "tb6" => machine.temp_buffer.get(6).copied().unwrap_or_default(),
+        "tb7" => machine.temp_buffer.get(7).copied().unwrap_or_default(),
+        "tb8" => machine.temp_buffer.get(8).copied().unwrap_or_default(),
+        "tb9" => machine.temp_buffer.get(9).copied().unwrap_or_default(),
+        "tb10" => machine.temp_buffer.get(10).copied().unwrap_or_default(),
+        "tb11" => machine.temp_buffer.get(11).copied().unwrap_or_default(),
+        "tb12" => machine.temp_buffer.get(12).copied().unwrap_or_default(),
+        "tb13" => machine.temp_buffer.get(13).copied().unwrap_or_default(),
+        "tb14" => machine.temp_buffer.get(14).copied().unwrap_or_default(),
+        "tb15" => machine.temp_buffer.get(15).copied().unwrap_or_default(),
+        "tb16" => machine.temp_buffer.get(16).copied().unwrap_or_default(),
+        "tb17" => machine.temp_buffer.get(17).copied().unwrap_or_default(),
+        "tb18" => machine.temp_buffer.get(18).copied().unwrap_or_default(),
+        "tb19" => machine.temp_buffer.get(19).copied().unwrap_or_default(),
+        "tb20" => machine.temp_buffer.get(20).copied().unwrap_or_default(),
+        "tb21" => machine.temp_buffer.get(21).copied().unwrap_or_default(),
+        "tb22" => machine.temp_buffer.get(22).copied().unwrap_or_default(),
+        "tb23" => machine.temp_buffer.get(23).copied().unwrap_or_default(),
+        "tb24" => machine.temp_buffer.get(24).copied().unwrap_or_default(),
+        "tb25" => machine.temp_buffer.get(25).copied().unwrap_or_default(),
+        "tb26" => machine.temp_buffer.get(26).copied().unwrap_or_default(),
+        "tb27" => machine.temp_buffer.get(27).copied().unwrap_or_default(),
+        "tb28" => machine.temp_buffer.get(28).copied().unwrap_or_default(),
+        "tb29" => machine.temp_buffer.get(29).copied().unwrap_or_default(),
+        "state0" => state_dwords.get(0).copied().unwrap_or_default(),
+        "state1" => state_dwords.get(1).copied().unwrap_or_default(),
+        "state2" => state_dwords.get(2).copied().unwrap_or_default(),
+        "state3" => state_dwords.get(3).copied().unwrap_or_default(),
+        "state4" => state_dwords.get(4).copied().unwrap_or_default(),
+        "state5" => state_dwords.get(5).copied().unwrap_or_default(),
+        "state6" => state_dwords.get(6).copied().unwrap_or_default(),
+        "state7" => state_dwords.get(7).copied().unwrap_or_default(),
+        "state8" => state_dwords.get(8).copied().unwrap_or_default(),
+        "state9" => state_dwords.get(9).copied().unwrap_or_default(),
+        "state10" => state_dwords.get(10).copied().unwrap_or_default(),
+        "state11" => state_dwords.get(11).copied().unwrap_or_default(),
+        "state12" => state_dwords.get(12).copied().unwrap_or_default(),
+        "state13" => state_dwords.get(13).copied().unwrap_or_default(),
+        "state14" => state_dwords.get(14).copied().unwrap_or_default(),
+        "state15" => state_dwords.get(15).copied().unwrap_or_default(),
+    )
+}
+
 fn machine_debug_process_command(
     machine: &mut MinInfMachine<usize>,
     debug_cmd: DebugCommands,
@@ -715,6 +801,10 @@ fn machine_debug_process_command(
         }
         DebugCommands::ExecCycle => {
             execute_machine_int(machine, Some(1), Some(debug_setup.cycles_per_step))?;
+        }
+        DebugCommands::ExecuteUntil(args) => {
+            let context = exec_until_create_context(machine);
+            //execute_machine_int(machine, None, Some(debug_setup.cycles_per_step))?;
         }
         DebugCommands::PrintMemory(args) => {
             let memory_size = u64::MAX - 4;

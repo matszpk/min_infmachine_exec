@@ -269,6 +269,52 @@ fn execute_machine(
     execute_machine_int(machine, cmd_args.cycles, cmd_args.cycles_per_step)
 }
 
+fn execute_machine_predicate<F>(
+    machine: &mut MinInfMachine<usize>,
+    cycles: Option<u64>,
+    cycles_per_step: Option<u64>,
+    mut pred: F,
+) -> Result<(), ExecOpError>
+where
+    F: FnMut(&MinInfMachine<usize>) -> bool,
+{
+    // execute
+    let cycles_per_step = cycles_per_step.unwrap_or(DEFAULT_CYCLES_PER_STEP);
+    if cycles_per_step == 0 {
+        return Err(ExecOpError::BadCyclesPerStep(cycles_per_step));
+    }
+    let mut cycle_no = 0;
+    while !machine.stopped() {
+        let start_time = SystemTime::now();
+        let old_mach_cycle_no = machine.cycle_no;
+        let cycles_to_exec = if let Some(cycles) = cycles {
+            std::cmp::min(
+                u64::try_from(cycles as u128 - cycle_no).unwrap(),
+                cycles_per_step,
+            )
+        } else {
+            cycles_per_step
+        };
+        if cycles_to_exec == 0 {
+            break;
+        }
+        let (machine_cycle_no, pred_satisified) =
+            machine.execute_cycles_with_predicate(cycles_to_exec, &mut pred);
+        cycle_no += machine_cycle_no - old_mach_cycle_no;
+        let time = start_time.elapsed().unwrap();
+        println!(
+            "Cycles: {}, Time: {} s.",
+            machine.cycle_no,
+            time.as_secs_f64()
+        );
+        if pred_satisified {
+            println!("Predicate satisified");
+        }
+    }
+    println!("End. Cycles: {}", machine.cycle_no);
+    Ok(())
+}
+
 fn save_memory_int(
     machine: &mut MinInfMachine<usize>,
     memory_path: &PathBuf,
@@ -612,6 +658,10 @@ Special variables:
 * state0,state1,... - state 32-bit words
 "##
     )]
+    expr: String,
+    #[clap(
+        long_help = "Maximal number of cycles to execute. If not specified then run until stop."
+    )]
     cycles: Option<u64>,
 }
 
@@ -768,6 +818,13 @@ fn exec_until_create_context(machine: &MinInfMachine<usize>) -> expression_engin
     )
 }
 
+fn machine_predicate_for_expresion(expr: &str, machine: &MinInfMachine<usize>) -> bool {
+    use expression_engine::Value;
+    let context = exec_until_create_context(machine);
+    let r = expression_engine::execute(expr, context).unwrap();
+    r == Value::from(true) || r != Value::from(0)
+}
+
 fn machine_debug_process_command(
     machine: &mut MinInfMachine<usize>,
     debug_cmd: DebugCommands,
@@ -803,8 +860,12 @@ fn machine_debug_process_command(
             execute_machine_int(machine, Some(1), Some(debug_setup.cycles_per_step))?;
         }
         DebugCommands::ExecuteUntil(args) => {
-            let context = exec_until_create_context(machine);
-            //execute_machine_int(machine, None, Some(debug_setup.cycles_per_step))?;
+            execute_machine_predicate(
+                machine,
+                args.cycles,
+                Some(debug_setup.cycles_per_step),
+                |machine| machine_predicate_for_expresion(&args.expr, machine),
+            )?;
         }
         DebugCommands::PrintMemory(args) => {
             let memory_size = u64::MAX - 4;

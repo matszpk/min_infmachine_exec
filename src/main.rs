@@ -704,7 +704,7 @@ fn machine_debug_process_command(
             execute_machine_int(machine, Some(1), Some(debug_setup.cycles_per_step))?;
         }
         DebugCommands::PrintMemory(args) => {
-            let memory_size = u64::MAX;
+            let memory_size = u64::MAX - 4;
             print_memory_int(
                 |s, e| {
                     let s = s << 3;
@@ -735,11 +735,11 @@ fn machine_debug_process_command(
         }
         DebugCommands::PrintMemAddress(args) => {
             println!("MemAddressPos: {:016x}", machine.mem_address_pos);
-            let memory_size = u64::MAX;
+            let memory_size = u64::try_from(machine.mem_address.len() << 2).unwrap();
             print_memory_int(
                 |s, e| {
                     let s = usize::try_from(s >> 2).unwrap();
-                    let e = usize::try_from(e << 2).unwrap();
+                    let e = usize::try_from(e >> 2).unwrap();
                     machine.mem_address[s..e]
                         .into_iter()
                         .map(|x| x.to_le_bytes())
@@ -756,11 +756,11 @@ fn machine_debug_process_command(
         }
         DebugCommands::PrintTempBuffer(args) => {
             println!("TempBufferPos: {:016x}", machine.temp_buffer_pos);
-            let memory_size = u64::MAX;
+            let memory_size = u64::try_from(machine.temp_buffer.len() << 2).unwrap();
             print_memory_int(
                 |s, e| {
                     let s = usize::try_from(s >> 2).unwrap();
-                    let e = usize::try_from(e << 2).unwrap();
+                    let e = usize::try_from(e >> 2).unwrap();
                     machine.temp_buffer[s..e]
                         .into_iter()
                         .map(|x| x.to_le_bytes())
@@ -888,6 +888,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     load_memory(&mut machine, &cmd_args)?;
     load_temp_buffer(&mut machine, &cmd_args)?;
     if cmd_args.debug_mode {
+        debug_machine(&mut machine, &cmd_args)?;
     } else {
         execute_machine(&mut machine, &cmd_args)?;
         save_memory(&mut machine, &cmd_args)?;

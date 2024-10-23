@@ -308,7 +308,8 @@ where
             time.as_secs_f64()
         );
         if pred_satisified {
-            println!("Predicate satisified");
+            println!("Predicate satisified.");
+            break;
         }
     }
     println!("End. Cycles: {}", machine.cycle_no);
@@ -822,7 +823,7 @@ fn machine_predicate_for_expresion(expr: &str, machine: &MinInfMachine<usize>) -
     use expression_engine::Value;
     let context = exec_until_create_context(machine);
     let r = expression_engine::execute(expr, context).unwrap();
-    r == Value::from(true) || r != Value::from(0)
+    r == Value::from(true)
 }
 
 fn machine_debug_process_command(

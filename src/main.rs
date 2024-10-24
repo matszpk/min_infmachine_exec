@@ -677,7 +677,7 @@ Address must be aligned to 4-byte word."##)]
     #[clap(
         long_help = r##"Print number format. Format in specified form: {num_fmt}{num_len}[:skip_len]:
 num_fmt: format of number: 'b' - binary, 'o' - octal, 'd' - decimal, 'x' - hexadecimal.
-num_len: length of number in bytes. Range: 0..8.
+num_len: length of number in bytes. Range: 1..=8.
 skip_len: skip specified bytes after number.
 If not specified then choose 'x1'.
 "##
@@ -696,7 +696,7 @@ Address must be aligned to 4-byte word."##)]
     #[clap(
         long_help = r##"Print number format. Format in specified form: {num_fmt}{num_len}[:skip_len]:
 num_fmt: format of number: 'b' - binary, 'o' - octal, 'd' - decimal, 'x' - hexadecimal.
-num_len: length of number in bytes. Range: 0..8.
+num_len: length of number in bytes. Range: 1..=8.
 skip_len: skip specified bytes after number.
 If not specified then choose 'x1'.
 "##
@@ -715,7 +715,7 @@ Address must be aligned to 4-byte word."##)]
     #[clap(
         long_help = r##"Print number format. Format in specified form: {num_fmt}{num_len}[:skip_len]:
 num_fmt: format of number: 'b' - binary, 'o' - octal, 'd' - decimal, 'x' - hexadecimal.
-num_len: length of number in bytes. Range: 0..8.
+num_len: length of number in bytes. Range: 1..=8.
 skip_len: skip specified bytes after number.
 If not specified then choose 'x1'.
 "##
@@ -728,7 +728,7 @@ struct PrintStateCmd {
     #[clap(
         help = r##"Print number format. Format in specified form: {num_fmt}{num_len}[:skip_len]:
 num_fmt: format of number: 'b' - binary, 'o' - octal, 'd' - decimal, 'x' - hexadecimal.
-num_len: length of number in bytes. Range: 0..8.
+num_len: length of number in bytes. Range: 0..=8.
 skip_len: skip specified bytes after number.
 If not specified then choose 'x1'."##
     )]

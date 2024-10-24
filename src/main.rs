@@ -819,7 +819,7 @@ fn exec_until_create_context(machine: &MinInfMachine<usize>) -> expression_engin
     )
 }
 
-fn machine_predicate_for_expresion(expr: &str, machine: &MinInfMachine<usize>) -> bool {
+fn machine_predicate_for_expression(expr: &str, machine: &MinInfMachine<usize>) -> bool {
     use expression_engine::Value;
     let context = exec_until_create_context(machine);
     let r = expression_engine::execute(expr, context).unwrap();
@@ -865,7 +865,7 @@ fn machine_debug_process_command(
                 machine,
                 args.cycles,
                 Some(debug_setup.cycles_per_step),
-                |machine| machine_predicate_for_expresion(&args.expr, machine),
+                |machine| machine_predicate_for_expression(&args.expr, machine),
             )?;
         }
         DebugCommands::PrintMemory(args) => {

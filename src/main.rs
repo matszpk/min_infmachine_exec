@@ -901,44 +901,52 @@ fn machine_debug_process_command(
         DebugCommands::PrintMemAddress(args) => {
             println!("MemAddressPos: {}", machine.mem_address_pos);
             let memory_size = u64::try_from(machine.mem_address.len() << 2).unwrap();
-            print_memory_int(
-                |s, e| {
-                    let s = usize::try_from(s >> 2).unwrap();
-                    let e = usize::try_from(e >> 2).unwrap();
-                    machine.mem_address[s..e]
-                        .into_iter()
-                        .map(|x| x.to_le_bytes())
-                        .flatten()
-                        .collect::<Vec<_>>()
-                },
-                memory_size,
-                io::stdout(),
-                args.format.unwrap_or_default(),
-                debug_setup.output_width,
-                args.start.unwrap_or_default(),
-                args.end,
-            )?;
+            if memory_size != 0 {
+                print_memory_int(
+                    |s, e| {
+                        let s = usize::try_from(s >> 2).unwrap();
+                        let e = usize::try_from(e >> 2).unwrap();
+                        machine.mem_address[s..e]
+                            .into_iter()
+                            .map(|x| x.to_le_bytes())
+                            .flatten()
+                            .collect::<Vec<_>>()
+                    },
+                    memory_size,
+                    io::stdout(),
+                    args.format.unwrap_or_default(),
+                    debug_setup.output_width,
+                    args.start.unwrap_or_default(),
+                    args.end,
+                )?;
+            } else {
+                println!("0000000000  0");
+            }
         }
         DebugCommands::PrintTempBuffer(args) => {
             println!("TempBufferPos: {}", machine.temp_buffer_pos);
             let memory_size = u64::try_from(machine.temp_buffer.len() << 2).unwrap();
-            print_memory_int(
-                |s, e| {
-                    let s = usize::try_from(s >> 2).unwrap();
-                    let e = usize::try_from(e >> 2).unwrap();
-                    machine.temp_buffer[s..e]
-                        .into_iter()
-                        .map(|x| x.to_le_bytes())
-                        .flatten()
-                        .collect::<Vec<_>>()
-                },
-                memory_size,
-                io::stdout(),
-                args.format.unwrap_or_default(),
-                debug_setup.output_width,
-                args.start.unwrap_or_default(),
-                args.end,
-            )?;
+            if memory_size != 0 {
+                print_memory_int(
+                    |s, e| {
+                        let s = usize::try_from(s >> 2).unwrap();
+                        let e = usize::try_from(e >> 2).unwrap();
+                        machine.temp_buffer[s..e]
+                            .into_iter()
+                            .map(|x| x.to_le_bytes())
+                            .flatten()
+                            .collect::<Vec<_>>()
+                    },
+                    memory_size,
+                    io::stdout(),
+                    args.format.unwrap_or_default(),
+                    debug_setup.output_width,
+                    args.start.unwrap_or_default(),
+                    args.end,
+                )?;
+            } else {
+                println!("0000000000  0");
+            }
         }
         DebugCommands::PrintState(args) => {
             let state = machine.state();

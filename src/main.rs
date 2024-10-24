@@ -656,7 +656,7 @@ Special variables:
 * tb_pos - temp buffer position
 * ma0,ma1,... - mem_address 32-bit words
 * tb0,tb1,... - temp buffer 32-bit words
-* state0,state1,... - state 32-bit words
+* s0,s1,... - state 32-bit words
 "##
     )]
     expr: String,
@@ -800,22 +800,22 @@ fn exec_until_create_context(machine: &MinInfMachine<usize>) -> expression_engin
         "tb27" => machine.temp_buffer.get(27).copied().unwrap_or_default(),
         "tb28" => machine.temp_buffer.get(28).copied().unwrap_or_default(),
         "tb29" => machine.temp_buffer.get(29).copied().unwrap_or_default(),
-        "state0" => state_dwords.get(0).copied().unwrap_or_default(),
-        "state1" => state_dwords.get(1).copied().unwrap_or_default(),
-        "state2" => state_dwords.get(2).copied().unwrap_or_default(),
-        "state3" => state_dwords.get(3).copied().unwrap_or_default(),
-        "state4" => state_dwords.get(4).copied().unwrap_or_default(),
-        "state5" => state_dwords.get(5).copied().unwrap_or_default(),
-        "state6" => state_dwords.get(6).copied().unwrap_or_default(),
-        "state7" => state_dwords.get(7).copied().unwrap_or_default(),
-        "state8" => state_dwords.get(8).copied().unwrap_or_default(),
-        "state9" => state_dwords.get(9).copied().unwrap_or_default(),
-        "state10" => state_dwords.get(10).copied().unwrap_or_default(),
-        "state11" => state_dwords.get(11).copied().unwrap_or_default(),
-        "state12" => state_dwords.get(12).copied().unwrap_or_default(),
-        "state13" => state_dwords.get(13).copied().unwrap_or_default(),
-        "state14" => state_dwords.get(14).copied().unwrap_or_default(),
-        "state15" => state_dwords.get(15).copied().unwrap_or_default(),
+        "s0" => state_dwords.get(0).copied().unwrap_or_default(),
+        "s1" => state_dwords.get(1).copied().unwrap_or_default(),
+        "s2" => state_dwords.get(2).copied().unwrap_or_default(),
+        "s3" => state_dwords.get(3).copied().unwrap_or_default(),
+        "s4" => state_dwords.get(4).copied().unwrap_or_default(),
+        "s5" => state_dwords.get(5).copied().unwrap_or_default(),
+        "s6" => state_dwords.get(6).copied().unwrap_or_default(),
+        "s7" => state_dwords.get(7).copied().unwrap_or_default(),
+        "s8" => state_dwords.get(8).copied().unwrap_or_default(),
+        "s9" => state_dwords.get(9).copied().unwrap_or_default(),
+        "s10" => state_dwords.get(10).copied().unwrap_or_default(),
+        "s11" => state_dwords.get(11).copied().unwrap_or_default(),
+        "s12" => state_dwords.get(12).copied().unwrap_or_default(),
+        "s13" => state_dwords.get(13).copied().unwrap_or_default(),
+        "s14" => state_dwords.get(14).copied().unwrap_or_default(),
+        "s15" => state_dwords.get(15).copied().unwrap_or_default(),
     )
 }
 

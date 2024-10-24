@@ -837,7 +837,7 @@ fn machine_debug_process_command(
             machine.init();
         }
         DebugCommands::InitializeState => {
-            println!("Initialize states of machine...");
+            println!("Initialize state of machine...");
             machine.init_state();
         }
         DebugCommands::LoadMemory(args) => {

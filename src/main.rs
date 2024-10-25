@@ -583,6 +583,8 @@ enum DebugCommands {
     PrintMemAddress(PrintMemAddressCmd),
     #[clap(name = "tempbuf", about = "Print temp buffer.")]
     PrintTempBuffer(PrintTempBufferCmd),
+    #[clap(name = "putmem", about = "Put memory")]
+    PutMemory(PutMemoryCmd),
     #[clap(
         name = "width",
         about = "Set output width. Impact of printing commands."
@@ -733,6 +735,19 @@ skip_len: skip specified bytes after number.
 If not specified then choose 'x1'."##
     )]
     format: Option<PrintMemFormat>,
+}
+
+#[derive(Parser)]
+struct PutMemoryCmd {
+    #[clap(value_parser=maybe_hex::<u64>, long_help = r##"Memory start address. If not specified then choose 0.
+Address must be aligned to 4-byte word."##)]
+    start: u64,
+    #[clap(
+        value_parser=maybe_hex::<u32>,
+        long_help = r##"Content to put in decimal or hexadecimal in dwords list
+"##
+    )]
+    content: Vec<u32>,
 }
 
 #[derive(Clone, Copy)]
@@ -972,6 +987,20 @@ fn machine_debug_process_command(
                 0,
                 Some(u64::try_from(state_dwords.len()).unwrap() << 2),
             )?;
+        }
+        DebugCommands::PutMemory(args) => {
+            let start = (args.start as u128) << 3;
+            if (start & 31) != 0 {
+                return Err(MemoryOpError::BadAlignment(args.start).into());
+            }
+            machine.write_memory(
+                vec![
+                    u32::try_from(start & 0xffffffff).unwrap(),
+                    u32::try_from((start >> 32) & 0xffffffff).unwrap(),
+                    u32::try_from(start >> 64).unwrap(),
+                ],
+                &args.content,
+            );
         }
         DebugCommands::CyclesPerStep(args) => {
             println!("Old cycles per step: {}", debug_setup.cycles_per_step);

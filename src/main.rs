@@ -258,7 +258,7 @@ fn execute_machine_int(
             time.as_secs_f64()
         );
     }
-    println!("End. Cycles: {}", machine.cycle_no);
+    println!("End. Cycles: {}. FuncReturn: {}.", machine.cycle_no, machine.func_return);
     Ok(())
 }
 
@@ -312,7 +312,7 @@ where
             break;
         }
     }
-    println!("End. Cycles: {}", machine.cycle_no);
+    println!("End. Cycles: {}, FuncReturn: {}.", machine.cycle_no, machine.func_return);
     Ok(())
 }
 
@@ -561,6 +561,8 @@ enum DebugCommands {
         about = "Initialize machine state without machine memory."
     )]
     InitializeState,
+    #[clap(name = "initmem", about = "Initialize memory.")]
+    InitializeMemory,
     #[clap(name = "loadmem", about = "Load file content to memory.")]
     LoadMemory(LoadMemoryCmd),
     #[clap(name = "savemem", about = "Save memory content to file.")]
@@ -854,6 +856,10 @@ fn machine_debug_process_command(
         DebugCommands::InitializeState => {
             println!("Initialize state of machine...");
             machine.init_state();
+        }
+        DebugCommands::InitializeMemory => {
+            println!("Initialize machine memory...");
+            machine.init_memory();
         }
         DebugCommands::LoadMemory(args) => {
             let length = load_memory_int(machine, &args.path, args.start)?;

@@ -258,7 +258,13 @@ fn execute_machine_int(
             time.as_secs_f64()
         );
     }
-    println!("End. Cycles: {}. FuncReturn: {}.", machine.cycle_no, machine.func_return);
+    println!(
+        "End. Cycles: {}. FuncReturn: {}.",
+        machine.cycle_no, machine.func_return
+    );
+    if machine.stopped() {
+        println!("Machine stopped");
+    }
     Ok(())
 }
 
@@ -312,7 +318,13 @@ where
             break;
         }
     }
-    println!("End. Cycles: {}, FuncReturn: {}.", machine.cycle_no, machine.func_return);
+    println!(
+        "End. Cycles: {}, FuncReturn: {}.",
+        machine.cycle_no, machine.func_return
+    );
+    if machine.stopped() {
+        println!("Machine stopped");
+    }
     Ok(())
 }
 
@@ -839,8 +851,12 @@ fn exec_until_create_context(machine: &MinInfMachine<usize>) -> expression_engin
 fn machine_predicate_for_expression(expr: &str, machine: &MinInfMachine<usize>) -> bool {
     use expression_engine::Value;
     let context = exec_until_create_context(machine);
-    let r = expression_engine::execute(expr, context).unwrap();
-    r == Value::from(true)
+    if let Ok(r) = expression_engine::execute(expr, context) {
+        r == Value::from(true)
+    } else {
+        eprintln!("Failed expression: {}", expr);
+        true
+    }
 }
 
 fn machine_debug_process_command(

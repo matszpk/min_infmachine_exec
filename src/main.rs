@@ -599,6 +599,8 @@ enum DebugCommands {
     PrintTempBuffer(PrintTempBufferCmd),
     #[clap(name = "putmem", about = "Put memory")]
     PutMemory(PutMemoryCmd),
+    #[clap(name = "setmemaddr", about = "Set mem address.")]
+    SetMemAddress(SetMemAddressCmd),
     #[clap(
         name = "width",
         about = "Set output width. Impact of printing commands."
@@ -737,6 +739,16 @@ If not specified then choose 'x1'.
 "##
     )]
     format: Option<PrintMemFormat>,
+}
+
+#[derive(Parser)]
+struct SetMemAddressCmd {
+    #[clap(
+        value_parser=maybe_hex::<u32>,
+        long_help = r##"Content to put in decimal or hexadecimal in dwords list
+"##
+    )]
+    content: Vec<u32>,
 }
 
 #[derive(Parser)]
@@ -1023,6 +1035,9 @@ fn machine_debug_process_command(
                 ],
                 &args.content,
             );
+        }
+        DebugCommands::SetMemAddress(args) => {
+            machine.mem_address = args.content.clone();
         }
         DebugCommands::CyclesPerStep(args) => {
             println!("Old cycles per step: {}", debug_setup.cycles_per_step);

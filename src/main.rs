@@ -24,10 +24,10 @@ struct CommandArgs {
         long_help = "Memory file. Raw memory file to load to machine memory."
     )]
     memory: Option<PathBuf>,
-    #[clap(short = 'u', long, value_parser=maybe_hex::<u64>, long_help =
+    #[clap(short = 'u', long, value_parser=maybe_hex::<u128>, long_help =
     r##"Memory start address to load memory. If not specified then choose address 0.
 Address must be aligned to 4-byte word."##)]
-    memory_start: Option<u64>,
+    memory_start: Option<u128>,
     #[clap(
         short = 't',
         long,
@@ -57,12 +57,12 @@ If not specified then execute all cycles to stop machine."##
         long_help = "Temp buffer dump file. Store final temp buffer after execution."
     )]
     temp_buffer_dump: Option<PathBuf>,
-    #[arg(short = 'r', long, value_parser=maybe_hex::<u64>, long_help = r##"Memory dump start to store. If not specified then choose address 0.
+    #[arg(short = 'r', long, value_parser=maybe_hex::<u128>, long_help = r##"Memory dump start to store. If not specified then choose address 0.
 Address must be aligned to 4-byte word."##)]
-    memory_dump_start: Option<u64>,
-    #[arg(short = 's', value_parser=maybe_hex::<u64>, long, long_help = r##"Memory dump end to store. If not specified then choose end of memory.
+    memory_dump_start: Option<u128>,
+    #[arg(short = 's', value_parser=maybe_hex::<u128>, long, long_help = r##"Memory dump end to store. If not specified then choose end of memory.
 Address must be aligned to 4-byte word."##)]
-    memory_dump_end: Option<u64>,
+    memory_dump_end: Option<u128>,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -129,19 +129,19 @@ enum MemoryOpError {
     #[error("IOError: {0}")]
     IOError(#[from] std::io::Error),
     #[error("Bad alignment: {0}")]
-    BadAlignment(u64),
+    BadAlignment(u128),
     #[error("Bad range: {0}..{1}")]
-    BadRange(u64, u64),
+    BadRange(u128, u128),
     #[error("No end of memory")]
     NoEnd,
     #[error("Out of memory size {0}")]
-    OutOfMemorySize(u64),
+    OutOfMemorySize(u128),
 }
 
 fn load_memory_int(
     machine: &mut MinInfMachine<usize>,
     memory_path: &PathBuf,
-    memory_start: Option<u64>,
+    memory_start: Option<u128>,
 ) -> Result<u64, MemoryOpError> {
     // put memory to machine
     let mem = fs::read(memory_path)?;
@@ -167,6 +167,7 @@ fn load_memory_int(
             u32::try_from(mem_start & 0xffffffff).unwrap(),
             u32::try_from((mem_start >> 32) & 0xffffffff).unwrap(),
             u32::try_from((mem_start >> 64) & 0xffffffff).unwrap(),
+            u32::try_from((mem_start >> 96) & 0xffffffff).unwrap(),
         ],
         &mem,
     );
@@ -331,8 +332,8 @@ where
 fn save_memory_int(
     machine: &mut MinInfMachine<usize>,
     memory_path: &PathBuf,
-    memory_dump_start: Option<u64>,
-    memory_dump_end: Option<u64>,
+    memory_dump_start: Option<u128>,
+    memory_dump_end: Option<u128>,
 ) -> Result<(), MemoryOpError> {
     // put memory to machine
     let mem_start_bytes = memory_dump_start.unwrap_or_default();
@@ -357,11 +358,13 @@ fn save_memory_int(
             u32::try_from(mem_start & 0xffffffff).unwrap(),
             u32::try_from((mem_start >> 32) & 0xffffffff).unwrap(),
             u32::try_from((mem_start >> 64) & 0xffffffff).unwrap(),
+            u32::try_from((mem_start >> 96) & 0xffffffff).unwrap(),
         ],
         vec![
             u32::try_from(mem_end & 0xffffffff).unwrap(),
             u32::try_from((mem_end >> 32) & 0xffffffff).unwrap(),
             u32::try_from((mem_end >> 64) & 0xffffffff).unwrap(),
+            u32::try_from((mem_end >> 96) & 0xffffffff).unwrap(),
         ],
     );
     let mem = mem
@@ -416,7 +419,7 @@ fn save_temp_buffer(
 
 // other commands
 
-fn aligned_memory_size(memory_size: u64) -> u64 {
+fn aligned_memory_size(memory_size: u128) -> u128 {
     if (memory_size & 3) != 0 {
         memory_size + 4 - (memory_size & 3)
     } else {
@@ -446,13 +449,13 @@ fn cfmtlen(fmt: PrintMemFormat) -> u32 {
 }
 
 fn print_memory_int(
-    mut f: impl FnMut(u64, u64) -> Vec<u8>,
-    memory_size: u64,
+    mut f: impl FnMut(u128, u128) -> Vec<u8>,
+    memory_size: u128,
     mut out: impl Write,
     fmt: PrintMemFormat,
     out_width: usize,
-    start: u64,
-    end: Option<u64>,
+    start: u128,
+    end: Option<u128>,
 ) -> Result<(), MemoryOpError> {
     let memory_size = aligned_memory_size(memory_size);
     let end = if let Some(end) = end {
@@ -475,10 +478,10 @@ fn print_memory_int(
     if end > memory_size {
         return Err(MemoryOpError::OutOfMemorySize(end));
     }
-    let cell_len = (fmt.num_len + fmt.skip_len) as u64;
+    let cell_len = (fmt.num_len + fmt.skip_len) as u128;
     let mut pos = start;
     let cfmtlen = cfmtlen(fmt) as usize;
-    let cells_per_line = ((out_width - 12) / (cfmtlen + 1)) as u64;
+    let cells_per_line = ((out_width - 12) / (cfmtlen + 1)) as u128;
     let (cells_per_line, min_cells_per_line) = if (cell_len & 3) == 1 || (cell_len & 3) == 3 {
         (cells_per_line & !3, 4)
     } else if (cell_len & 3) == 2 {
@@ -487,7 +490,7 @@ fn print_memory_int(
         (cells_per_line, 1)
     }; // alignment
     let cells_per_line = std::cmp::max(cells_per_line, min_cells_per_line);
-    const PRINT_MEM_BUFFER_SIZE: u64 = 64 * 1024;
+    const PRINT_MEM_BUFFER_SIZE: u128 = 64 * 1024;
     let buffer_lines = {
         let mut buffer_lines = PRINT_MEM_BUFFER_SIZE / (cell_len * cells_per_line);
         while ((buffer_lines * cell_len * cells_per_line) & 3) != 0 {
@@ -516,7 +519,7 @@ fn print_memory_int(
                 // fetch cell
                 let chunk_start = usize::try_from(col_pos - pos).unwrap();
                 for k in 0..fmt.num_len as usize {
-                    if col_pos + u64::try_from(k).unwrap() < end {
+                    if col_pos + u128::try_from(k).unwrap() < end {
                         cell |= u64::from(chunk[chunk_start + k]) << (k << 3);
                     }
                 }
@@ -630,9 +633,9 @@ struct CyclesPerStepCmd {
 struct LoadMemoryCmd {
     #[clap(long_help = "Memory file to load.")]
     path: PathBuf,
-    #[clap(value_parser=maybe_hex::<u64>, long_help = r##"Memory start address. If not specified then choose 0.
+    #[clap(value_parser=maybe_hex::<u128>, long_help = r##"Memory start address. If not specified then choose 0.
 Address must be aligned to 4-byte word."##)]
-    start: Option<u64>,
+    start: Option<u128>,
 }
 
 #[derive(Parser)]
@@ -645,12 +648,12 @@ struct LoadTempBufferCmd {
 struct SaveMemoryCmd {
     #[clap(help = "Memory file to store.")]
     path: PathBuf,
-    #[clap(value_parser=maybe_hex::<u64>, long_help = r##"Memory start address. If not specified then choose 0.
+    #[clap(value_parser=maybe_hex::<u128>, long_help = r##"Memory start address. If not specified then choose 0.
 Address must be aligned to 4-byte word."##)]
-    start: Option<u64>,
-    #[clap(value_parser=maybe_hex::<u64>, long_help = r##"Memory end address. If not specified then choose end of memory.
+    start: Option<u128>,
+    #[clap(value_parser=maybe_hex::<u128>, long_help = r##"Memory end address. If not specified then choose end of memory.
 Address must be aligned to 4-byte word."##)]
-    end: Option<u64>,
+    end: Option<u128>,
 }
 
 #[derive(Parser)]
@@ -688,12 +691,12 @@ Special variables:
 
 #[derive(Parser)]
 struct PrintMemoryCmd {
-    #[clap(value_parser=maybe_hex::<u64>, long_help = r##"Memory start address. If not specified then choose 0.
+    #[clap(value_parser=maybe_hex::<u128>, long_help = r##"Memory start address. If not specified then choose 0.
 Address must be aligned to 4-byte word."##)]
-    start: Option<u64>,
-    #[clap(value_parser=maybe_hex::<u64>, long_help = r##"Memory end address. If not specified then choose end of memory.
+    start: Option<u128>,
+    #[clap(value_parser=maybe_hex::<u128>, long_help = r##"Memory end address. If not specified then choose end of memory.
 Address must be aligned to 4-byte word."##)]
-    end: Option<u64>,
+    end: Option<u128>,
     #[clap(
         long_help = r##"Print number format. Format in specified form: {num_fmt}{num_len}[:skip_len]:
 num_fmt: format of number: 'b' - binary, 'o' - octal, 'd' - decimal, 'x' - hexadecimal.
@@ -930,7 +933,7 @@ fn machine_debug_process_command(
             )?;
         }
         DebugCommands::PrintMemory(args) => {
-            let memory_size = u64::MAX - 4;
+            let memory_size = u128::MAX - 4;
             print_memory_int(
                 |s, e| {
                     let s = s << 3;
@@ -973,12 +976,12 @@ fn machine_debug_process_command(
                             .flatten()
                             .collect::<Vec<_>>()
                     },
-                    memory_size,
+                    memory_size as u128,
                     io::stdout(),
                     args.format.unwrap_or_default(),
                     debug_setup.output_width,
-                    args.start.unwrap_or_default(),
-                    args.end,
+                    args.start.unwrap_or_default() as u128,
+                    args.end.map(|x| x as u128),
                 )?;
             } else {
                 println!("0000000000  0");
@@ -998,12 +1001,12 @@ fn machine_debug_process_command(
                             .flatten()
                             .collect::<Vec<_>>()
                     },
-                    memory_size,
+                    memory_size as u128,
                     io::stdout(),
                     args.format.unwrap_or_default(),
                     debug_setup.output_width,
-                    args.start.unwrap_or_default(),
-                    args.end,
+                    args.start.unwrap_or_default() as u128,
+                    args.end.map(|x| x as u128),
                 )?;
             } else {
                 println!("0000000000  0");
@@ -1026,24 +1029,25 @@ fn machine_debug_process_command(
                         .flatten()
                         .collect::<Vec<_>>()
                 },
-                memory_size,
+                memory_size as u128,
                 io::stdout(),
                 args.format.unwrap_or_default(),
                 debug_setup.output_width,
                 0,
-                Some(u64::try_from(state_dwords.len()).unwrap() << 2),
+                Some(u128::try_from(state_dwords.len()).unwrap() << 2),
             )?;
         }
         DebugCommands::PutMemory(args) => {
             let start = (args.start as u128) << 3;
             if (start & 31) != 0 {
-                return Err(MemoryOpError::BadAlignment(args.start).into());
+                return Err(MemoryOpError::BadAlignment(args.start as u128).into());
             }
             machine.write_memory(
                 vec![
                     u32::try_from(start & 0xffffffff).unwrap(),
                     u32::try_from((start >> 32) & 0xffffffff).unwrap(),
-                    u32::try_from(start >> 64).unwrap(),
+                    u32::try_from((start >> 64) & 0xffffffff).unwrap(),
+                    u32::try_from(start >> 96).unwrap(),
                 ],
                 &args.content,
             );

@@ -942,11 +942,15 @@ fn machine_debug_process_command(
                         .read_memory(
                             vec![
                                 u32::try_from(s & 0xffffffff).unwrap(),
-                                u32::try_from(s >> 32).unwrap(),
+                                u32::try_from((s >> 32) & 0xffffffff).unwrap(),
+                                u32::try_from((s >> 64) & 0xffffffff).unwrap(),
+                                u32::try_from(s >> 96).unwrap(),
                             ],
                             vec![
                                 u32::try_from(e & 0xffffffff).unwrap(),
-                                u32::try_from(e >> 32).unwrap(),
+                                u32::try_from((e >> 32) & 0xffffffff).unwrap(),
+                                u32::try_from((e >> 64) & 0xffffffff).unwrap(),
+                                u32::try_from(e >> 96).unwrap(),
                             ],
                         )
                         .into_iter()

@@ -780,9 +780,9 @@ If not specified then choose 'x1'."##
 
 #[derive(Parser)]
 struct PutMemoryCmd {
-    #[clap(value_parser=maybe_hex::<u64>, long_help = r##"Memory start address. If not specified then choose 0.
+    #[clap(value_parser=maybe_hex::<u128>, long_help = r##"Memory start address. If not specified then choose 0.
 Address must be aligned to 4-byte word."##)]
-    start: u64,
+    start: u128,
     #[clap(
         value_parser=maybe_hex::<u32>,
         long_help = r##"Content to put in decimal or hexadecimal in dwords list

@@ -1164,7 +1164,6 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         if let Some(ns) = number_str.take() {
             table.push(ns.parse()?);
         }
-        println!("Table: {:?}", table);
         MinInfMachine::new_with_table(table)?
     } else if let Some(ref machine_path) = cmd_args.machine {
         let machine_str = fs::read_to_string(machine_path)?;

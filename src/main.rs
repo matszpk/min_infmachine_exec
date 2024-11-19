@@ -1146,10 +1146,25 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         MinInfMachine::new(circuit)?
     } else if let Some(ref table_path) = cmd_args.table {
         let table_str = fs::read_to_string(table_path)?;
-        let table = table_str
-            .matches(char::is_numeric)
-            .map(|s| s.parse::<u64>())
-            .collect::<Result<Vec<_>, _>>()?;
+        let mut table = Vec::<u64>::new();
+        let mut number_str: Option<String> = None;
+        for c in table_str.chars() {
+            if c.is_digit(10) {
+                if let Some(ns) = &mut number_str {
+                    ns.push(c);
+                } else {
+                    number_str = Some(String::from(c));
+                }
+            } else {
+                if let Some(ns) = number_str.take() {
+                    table.push(ns.parse()?);
+                }
+            }
+        }
+        if let Some(ns) = number_str.take() {
+            table.push(ns.parse()?);
+        }
+        println!("Table: {:?}", table);
         MinInfMachine::new_with_table(table)?
     } else if let Some(ref machine_path) = cmd_args.machine {
         let machine_str = fs::read_to_string(machine_path)?;

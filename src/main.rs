@@ -18,6 +18,8 @@ struct CommandArgs {
     machine: Option<PathBuf>,
     #[clap(short = 'C', long, long_help = "Circuit file.")]
     circuit: Option<PathBuf>,
+    #[clap(short = 'T', long, long_help = "Table file.")]
+    table: Option<PathBuf>,
     #[clap(
         short = 'm',
         long,
@@ -1142,6 +1144,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         let circuit_str = fs::read_to_string(circuit_path)?;
         let circuit = Circuit::<usize>::from_str(&circuit_str)?;
         MinInfMachine::new(circuit)?
+    } else if let Some(ref table_path) = cmd_args.table {
+        let table_str = fs::read_to_string(table_path)?;
+        let table = table_str
+            .matches(char::is_numeric)
+            .map(|s| s.parse::<u64>())
+            .collect::<Result<Vec<_>, _>>()?;
+        MinInfMachine::new_with_table(table)?
     } else if let Some(ref machine_path) = cmd_args.machine {
         let machine_str = fs::read_to_string(machine_path)?;
         MinInfMachine::from_toml(&machine_str)?

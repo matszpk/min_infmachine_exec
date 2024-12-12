@@ -1097,36 +1097,39 @@ fn debug_machine(
     ));
     // interactive mode
     let mut rl = rustyline::DefaultEditor::new()?;
-    loop {
+    'a: loop {
         match rl.readline(">> ") {
             Ok(line) => {
                 rl.add_history_entry(line.clone())?;
-                if let Some(mut args) = shlex::split(&line) {
-                    if !args.is_empty() {
-                        args.insert(0, "t".to_string());
-                        match DebugParser::try_parse_from(args) {
-                            Ok(debug_cmd) => {
-                                match machine_debug_process_command(
-                                    machine,
-                                    debug_cmd.command,
-                                    &mut debug_setup,
-                                ) {
-                                    Ok(false) => {
-                                        break;
-                                    }
-                                    Ok(true) => {}
-                                    Err(e) => {
-                                        eprintln!("{}", e);
+                let lines = line.split('\n');
+                for line in lines {
+                    if let Some(mut args) = shlex::split(&line) {
+                        if !args.is_empty() {
+                            args.insert(0, "t".to_string());
+                            match DebugParser::try_parse_from(args) {
+                                Ok(debug_cmd) => {
+                                    match machine_debug_process_command(
+                                        machine,
+                                        debug_cmd.command,
+                                        &mut debug_setup,
+                                    ) {
+                                        Ok(false) => {
+                                            break 'a;
+                                        }
+                                        Ok(true) => {}
+                                        Err(e) => {
+                                            eprintln!("{}", e);
+                                        }
                                     }
                                 }
-                            }
-                            Err(e) => {
-                                eprintln!("{}", e);
+                                Err(e) => {
+                                    eprintln!("{}", e);
+                                }
                             }
                         }
+                    } else {
+                        eprintln!("Invalid quoting");
                     }
-                } else {
-                    eprintln!("Invalid quoting");
                 }
             }
             Err(_) => {

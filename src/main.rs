@@ -676,6 +676,7 @@ struct ExecuteCmd {
 struct ExecuteUntilCmd {
     #[clap(
         long_help = r##"Expression that returns non-zero value if execution should be stopped.
+IMPORTANT: Constant MUST be given in decimal format.
 Special variables:
 * ma_pos - mem_address position
 * tb_pos - temp buffer position

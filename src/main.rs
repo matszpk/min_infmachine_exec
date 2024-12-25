@@ -65,6 +65,12 @@ Address must be aligned to 4-byte word."##)]
     #[arg(short = 's', value_parser=maybe_hex::<u128>, long, long_help = r##"Memory dump end to store. If not specified then choose end of memory.
 Address must be aligned to 4-byte word."##)]
     memory_dump_end: Option<u128>,
+    #[arg(
+        short = 'O',
+        long,
+        long_help = "Machine dump file. Store final machine after execution."
+    )]
+    machine_dump: Option<PathBuf>,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -419,6 +425,32 @@ fn save_temp_buffer(
     Ok(())
 }
 
+#[derive(thiserror::Error, Debug)]
+enum MachineDumpError {
+    #[error("IOError: {0}")]
+    IOError(#[from] std::io::Error),
+    #[error("TOML Error: {0}")]
+    TOMLError(#[from] toml::ser::Error),
+}
+
+fn save_machine_int(
+    machine: &mut MinInfMachine<usize>,
+    machine_path: &PathBuf,
+) -> Result<(), MachineDumpError> {
+    fs::write(machine_path, machine.to_toml()?.as_bytes())?;
+    Ok(())
+}
+
+fn save_machine(
+    machine: &mut MinInfMachine<usize>,
+    cmd_args: &CommandArgs,
+) -> Result<(), MachineDumpError> {
+    if let Some(machine_path) = &cmd_args.machine_dump {
+        save_machine_int(machine, machine_path)?;
+    }
+    Ok(())
+}
+
 // other commands
 
 fn aligned_memory_size(memory_size: u128) -> u128 {
@@ -555,6 +587,8 @@ fn print_memory_int(
 enum DebugOpError {
     #[error("MachineOpError: {0}")]
     MemoryOp(#[from] MemoryOpError),
+    #[error("MachineDumpError: {0}")]
+    MachineDumpOp(#[from] MachineDumpError),
     #[error("ExecOpError: {0}")]
     ExecOp(#[from] ExecOpError),
     #[error("ReadLineError: {0}")]
@@ -588,6 +622,8 @@ enum DebugCommands {
     LoadTempBuffer(LoadTempBufferCmd),
     #[clap(name = "savetempbuf", about = "Save temp buffer content to file.")]
     SaveTempBuffer(SaveTempBufferCmd),
+    #[clap(name = "save", about = "Save machine dump to file.")]
+    SaveMachine(SaveMachineCmd),
     #[clap(name = "exec", about = "Execute machine.")]
     Execute(ExecuteCmd),
     #[clap(name = "cycle", about = "Execute single cycle.")]
@@ -661,6 +697,12 @@ Address must be aligned to 4-byte word."##)]
 #[derive(Parser)]
 struct SaveTempBufferCmd {
     #[clap(help = "Temp buffer file to store.")]
+    path: PathBuf,
+}
+
+#[derive(Parser)]
+struct SaveMachineCmd {
+    #[clap(help = "Machine file to store.")]
     path: PathBuf,
 }
 
@@ -920,6 +962,9 @@ fn machine_debug_process_command(
         }
         DebugCommands::SaveTempBuffer(args) => {
             save_temp_buffer_int(machine, &args.path)?;
+        }
+        DebugCommands::SaveMachine(args) => {
+            save_machine_int(machine, &args.path)?;
         }
         DebugCommands::Execute(args) => {
             execute_machine_int(machine, args.cycles, Some(debug_setup.cycles_per_step))?;
@@ -1183,6 +1228,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         execute_machine(&mut machine, &cmd_args)?;
         save_memory(&mut machine, &cmd_args)?;
         save_temp_buffer(&mut machine, &cmd_args)?;
+        save_machine(&mut machine, &cmd_args)?;
     }
     Ok(())
 }

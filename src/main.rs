@@ -23,13 +23,14 @@ struct CommandArgs {
     #[clap(
         short = 'm',
         long,
-        long_help = "Memory file. Raw memory file to load to machine memory."
+        long_help = "Memory files. Raw memory files to load to machine memory."
     )]
-    memory: Option<PathBuf>,
+    memory: Vec<PathBuf>,
     #[clap(short = 'u', long, value_parser=maybe_hex::<u128>, long_help =
-    r##"Memory start address to load memory. If not specified then choose address 0.
+    r##"Memory start addresses to load memories in order (first address for first memory,
+second address for second memory...). If not specified then choose address 0.
 Address must be aligned to 4-byte word."##)]
-    memory_start: Option<u128>,
+    memory_start: Vec<u128>,
     #[clap(
         short = 't',
         long,
@@ -50,21 +51,25 @@ If not specified then execute all cycles to stop machine."##
     #[arg(
         short = 'o',
         long,
-        long_help = "Memory dump file. Store final memory after execution."
+        long_help = "Memory dump files. Store final memories after execution."
     )]
-    memory_dump: Option<PathBuf>,
+    memory_dump: Vec<PathBuf>,
     #[arg(
         short = 'p',
         long,
         long_help = "Temp buffer dump file. Store final temp buffer after execution."
     )]
     temp_buffer_dump: Option<PathBuf>,
-    #[arg(short = 'r', long, value_parser=maybe_hex::<u128>, long_help = r##"Memory dump start to store. If not specified then choose address 0.
+    #[arg(short = 'r', long, value_parser=maybe_hex::<u128>, long_help = r##"Memory dump starts to store in order
+(first address for first memory dump, second for second memory dump,...).
+If not specified then choose address 0.
 Address must be aligned to 4-byte word."##)]
-    memory_dump_start: Option<u128>,
-    #[arg(short = 's', value_parser=maybe_hex::<u128>, long, long_help = r##"Memory dump end to store. If not specified then choose end of memory.
+    memory_dump_start: Vec<u128>,
+    #[arg(short = 's', value_parser=maybe_hex::<u128>, long, long_help = r##"Memory dump ends to store
+(first address for first memory dump, second for second memory dump,...).
+If not specified then choose end of memory.
 Address must be aligned to 4-byte word."##)]
-    memory_dump_end: Option<u128>,
+    memory_dump_end: Vec<u128>,
     #[arg(
         short = 'O',
         long,
@@ -186,9 +191,14 @@ fn load_memory(
     machine: &mut MinInfMachine<usize>,
     cmd_args: &CommandArgs,
 ) -> Result<(), MemoryOpError> {
-    if let Some(memory_path) = &cmd_args.memory {
-        let length = load_memory_int(machine, memory_path, cmd_args.memory_start)?;
-        println!("Loaded memory length: {}", length);
+    for (i, path) in cmd_args.memory.iter().enumerate() {
+        let start = cmd_args.memory_start.get(i).copied();
+        let length = load_memory_int(machine, path, start)?;
+        println!(
+            "Loaded memory from {} length: {}",
+            start.unwrap_or_default(),
+            length
+        );
     }
     Ok(())
 }
@@ -388,13 +398,15 @@ fn save_memory(
     machine: &mut MinInfMachine<usize>,
     cmd_args: &CommandArgs,
 ) -> Result<(), MemoryOpError> {
-    if let Some(memory_path) = &cmd_args.memory_dump {
-        save_memory_int(
-            machine,
-            memory_path,
-            cmd_args.memory_dump_start,
-            cmd_args.memory_dump_end,
-        )?;
+    for (i, path) in cmd_args.memory_dump.iter().enumerate() {
+        let start = cmd_args.memory_dump_start.get(i).copied();
+        let end = cmd_args.memory_dump_end.get(i).copied();
+        save_memory_int(machine, path, start, end)?;
+        println!(
+            "Saved memory from {:?} to {:?}",
+            start.unwrap_or_default(),
+            end.unwrap_or_default()
+        );
     }
     Ok(())
 }

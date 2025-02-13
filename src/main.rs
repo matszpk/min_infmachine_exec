@@ -1163,7 +1163,7 @@ fn debug_machine(
                 for line in lines {
                     if let Some(mut args) = shlex::split(&line) {
                         if !args.is_empty() {
-                            args.insert(0, "t".to_string());
+                            args.insert(0, "".to_string());
                             match DebugParser::try_parse_from(args) {
                                 Ok(debug_cmd) => {
                                     match machine_debug_process_command(

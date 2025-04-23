@@ -664,6 +664,10 @@ enum DebugCommands {
     SetMemAddress(SetMemAddressCmd),
     #[clap(name = "settempbuf", about = "Set temp buffer.")]
     SetTempBuffer(SetTempBufferCmd),
+    #[clap(name = "revmemaddr", about = "Get rev_mem_address flag.")]
+    RevMemAddress,
+    #[clap(name = "toggle_revmemaddr", about = "Toggle rev_mem_address flag.")]
+    ToggleRevMemAddress,
     #[clap(
         name = "width",
         about = "Set output width. Impact of printing commands."
@@ -1130,6 +1134,13 @@ fn machine_debug_process_command(
         DebugCommands::SetTempBuffer(args) => {
             machine.temp_buffer = args.content.clone();
         }
+        DebugCommands::RevMemAddress => {
+            println!("RevMemAddress flag: {}", machine.rev_mem_address());
+        }
+        DebugCommands::ToggleRevMemAddress => {
+            machine.toggle_rev_mem_address();
+            println!("RevMemAddress flag toggled: {}", machine.rev_mem_address());
+        }
         DebugCommands::CyclesPerStep(args) => {
             println!("Old cycles per step: {}", debug_setup.cycles_per_step);
             if args.cycles_per_step >= 1 {
@@ -1233,10 +1244,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         if let Some(ns) = number_str.take() {
             table.push(ns.parse()?);
         }
-        MinInfMachine::new_with_table_with_rev_mem_address(
-            table,
-            cmd_args.rev_mem_address,
-        )?
+        MinInfMachine::new_with_table_with_rev_mem_address(table, cmd_args.rev_mem_address)?
     } else if let Some(ref machine_path) = cmd_args.machine {
         let machine_str = fs::read_to_string(machine_path)?;
         MinInfMachine::from_toml(&machine_str)?

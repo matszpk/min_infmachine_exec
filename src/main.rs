@@ -26,6 +26,14 @@ struct CommandArgs {
         long_help = "Memory files. Raw memory files to load to machine memory."
     )]
     memory: Vec<PathBuf>,
+    #[clap(
+        short = 'R',
+        long,
+        long_help = r##"Reverse mem_address mode. Only applied to memory operations.
+Addresses given in same min_infmachine_exec must be reversed to form [reverse_bits(mem_address[0..mem_address_nonzero_bits-1]),1].
+If '-M' then this mode option loaded from machine file."##
+    )]
+    rev_mem_address: bool,
     #[clap(short = 'u', long, value_parser=maybe_hex::<u128>, long_help =
     r##"Memory start addresses to load memories in order (first address for first memory,
 second address for second memory...). If not specified then choose address 0.
@@ -1204,7 +1212,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut machine = if let Some(ref circuit_path) = cmd_args.circuit {
         let circuit_str = fs::read_to_string(circuit_path)?;
         let circuit = Circuit::<usize>::from_str(&circuit_str)?;
-        MinInfMachine::new(circuit)?
+        MinInfMachine::new_with_rev_mem_address(circuit, cmd_args.rev_mem_address)?
     } else if let Some(ref table_path) = cmd_args.table {
         let table_str = fs::read_to_string(table_path)?;
         let mut table = Vec::<u64>::new();
@@ -1225,7 +1233,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         if let Some(ns) = number_str.take() {
             table.push(ns.parse()?);
         }
-        MinInfMachine::new_with_table(table)?
+        MinInfMachine::new_with_table_with_rev_mem_address(
+            table,
+            cmd_args.rev_mem_address,
+        )?
     } else if let Some(ref machine_path) = cmd_args.machine {
         let machine_str = fs::read_to_string(machine_path)?;
         MinInfMachine::from_toml(&machine_str)?

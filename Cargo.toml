@@ -1,10 +1,17 @@
 [package]
 name = "min_infmachine_exec"
+authors = ["Mateusz Szpakowski"]
+license = "Apache-2.0"
 version = "0.1.0"
 edition = "2021"
+description = "The Infinite Machine Executor and Debugger."
+repository = "https://github.com/matszpk/min_infmachine_exec"
+keywords = ["logic", "circuit", "machine"]
+categories = ["science", "mathematics"]
+
 
 [dependencies]
-min_infmachine = { path = "../min_infmachine", version = "0.1.0" }
+min_infmachine = "0.1.0"
 clap = { version = "4.5", features = ["derive"] }
 clap-num = "1.0"
 rustyline = "14"

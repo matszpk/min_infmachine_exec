@@ -43,6 +43,38 @@ Help for given command is available by command `help COMMAND` or `COMMAND --help
 `COMMAND` is name of command.
 
 Typical commands in debugger mode.
+* `init` - initialize (clear) all memories of machine and its internal state.
+* `init_state` - initialize internal state of machine.
+* `initmem` - intialize main memory.
+* `loadmem FILE [START]` - load content of file to main memory of machine. START is start address
+   of main memory.
+* `savemem FILE [START] [END]` - save content main memory of machine to file.
+   START is start address of main memory.
+* `loadtempbuf FILE` - load temp content of file to temp buffer.
+* `savetempbuf FILE` - save temp buffer to file.
+* `save FILE` - save current machine (whole state) to TOML file.
+* `exec [CYCLES]` - execute machine. If CYCLES specified then execute only CYCLES cycles.
+* `cycle` - execute single cycle.
+* `exec_until EXPR [CYCLES]` - execute machine expression will be satisfied. If
+  CYCLES specified then execute only CYCLES cycles. Constant in expression must be
+  decimal form. Typical expression is `s0==NUMBER` or `s0==NUMBER&&s1==NUMBER`.
+  Operators `&&` or `||` are logical operators. See to `expression_engine` README.
+* `mem [START] [END] [FORMAT]` - prints main memory from START to END if specified.
+  FORMAT can be `d4` (decimal 4-byte numbers), `x2` (hex 2-byte numbers).
+* `memaddr [START] [END] [FORMAT]` - prints memory address from START to END if specified.
+  FORMAT can be `d4` (decimal 4-byte numbers), `x2` (hex 2-byte numbers).
+* `tempbuf [START] [END] [FORMAT]` - prints temp buffer from START to END if specified.
+  FORMAT can be `d4` (decimal 4-byte numbers), `x2` (hex 2-byte numbers).
+* `state [FORMAT]` - prints state.
+  FORMAT can be `d4` (decimal 4-byte numbers), `x2` (hex 2-byte numbers).
+* `putmem START VALUE VALUE1 ...` - put values (4-byte values) to main memory from START address.
+* `setmemaddr VALUE ....` - set memory address - content is 4-byte value list.
+* `settempbuf VALUE ....` - set memory address - content is 4-byte value list.
+* `revmemaddr` - get rev_memaddr.
+* `toggle_revmemaddr` - toggle rev memaddr.
+* `width` - set terminal width for interactive debugger (for printing).
+* `cycles_per_step CYCLES` - set cycles per step.
 * `exit` - exits from debugger.
+* `help` - prints help.
 
-List of all commands available in debugger help.
+More informations about debugger commands in debugger help.

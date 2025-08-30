@@ -72,7 +72,7 @@ Typical commands in debugger mode.
 * `settempbuf VALUE ....` - set memory address - content is 4-byte value list.
 * `revmemaddr` - get rev_memaddr.
 * `toggle_revmemaddr` - toggle rev memaddr.
-* `width` - set terminal width for interactive debugger (for printing).
+* `width WIDTH` - set terminal width for interactive debugger (for printing).
 * `cycles_per_step CYCLES` - set cycles per step.
 * `exit` - exits from debugger.
 * `help` - prints help.
